@@ -1,0 +1,9 @@
+00000000-00000fff : Reserved
+00001000-00001fff : System RAM
+00002000-00003fff : PCI Bus 0000:00
+00004000-00005fff : System RAM
+  00004000-000047ff : Kernel code
+  00004800-00004fff : Kernel data
+00006000-00008fff : Reserved
+00009000-00009fff : System RAM
+0000a000-0000ffff : PCI Bus 0000:00

@@ -1,0 +1,27 @@
+$ vol --offline --quiet -f samples/complete.lime layerwriter --list
+Volatility 3 Framework 2.28.2
+
+Layer name	Layer type
+
+base_layer	FileLayer
+primary	LimeLayer
+exit=0
+
+$ vol --offline --quiet -f samples/incomplete.lime layerwriter --list
+Volatility 3 Framework 2.28.2
+
+Layer name	Layer type
+
+base_layer	FileLayer
+primary	LimeLayer
+exit=0
+
+$ vol --offline --quiet -f samples/boundary-cut.lime layerwriter --list
+Volatility 3 Framework 2.28.2
+
+Layer name	Layer type
+
+base_layer	FileLayer
+primary	LimeLayer
+exit=0
+
