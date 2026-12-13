@@ -228,7 +228,7 @@ class LimeCoverage(interfaces.plugins.PluginInterface):
     """Check LiME image coverage against the file boundary and an optional RAM map."""
 
     _required_framework_version = (2, 0, 0)
-    _version = (1, 1, 1)
+    _version = (1, 1, 2)
 
     @classmethod
     def get_requirements(cls):

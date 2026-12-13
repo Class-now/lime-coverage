@@ -17,11 +17,13 @@ vol --offline --quiet -p plugins -f samples/boundary-cut.lime limecoverage.LimeC
 
 `samples/iomem.txt` is the `/proc/iomem` saved on the (synthetic) source machine. It lists 16,384 bytes of System RAM.
 
-| Sample | What happened | Coverage | Rows that explain it |
-|---|---|---:|---|
-| `complete.lime` | Full acquisition | 100.00% | three `file-backed` rows |
-| `incomplete.lime` | Transfer stopped inside the second range's payload | 50.00% | 4,096 bytes `beyond-eof`, 4,096 bytes `not-declared` |
-| `boundary-cut.lime` | Transfer stopped exactly between two ranges | 75.00% | 4,096 bytes `not-declared` |
+| Sample | File size | What happened | Coverage | Rows that explain it |
+|---|---:|---|---:|---|
+| `complete.lime` | 16,480 bytes | Full acquisition | 100.00% | three `file-backed` rows |
+| `incomplete.lime` | 8,256 bytes | Transfer stopped inside the second range's payload | 50.00% | 4,096 bytes `beyond-eof`, 4,096 bytes `not-declared` |
+| `boundary-cut.lime` | 12,352 bytes | Transfer stopped exactly between two ranges | 75.00% | 4,096 bytes `not-declared` |
+
+File size is not coverage. A LiME file carries a 32-byte header in front of each range, so `complete.lime` is 16,384 + 3 × 32 = 16,480 bytes. Coverage counts only System RAM bytes: `incomplete.lime` holds 8,192 of the 16,384 expected, which is 50.00%.
 
 Volatility's built-in LiME layer opens all three files without a warning (`vol -f samples/<file> layerwriter --list` shows a `LimeLayer` each time, see `validation/builtin-lime-layer.txt`). On `incomplete.lime` it registers the range up to `0x5fff` from the header, and a read at `0x5000` fails only when some later plugin happens to touch it. `boundary-cut.lime` is a well-formed LiME file, so nothing in the file itself says that `0x9000–0x9fff` is missing. Only the RAM map recorded at acquisition shows it.
 
@@ -32,8 +34,8 @@ The same three situations were reproduced with real LiME acquisitions of a 2 GiB
 | Real capture | What happened | Coverage | Missing bytes |
 |---|---|---:|---|
 | `real-complete.lime` (2,146,937,952 bytes) | Full acquisition over TCP | 100.00% | none; the three ranges equal the three `System RAM` lines of `/proc/iomem` |
-| `real-interrupted.lime` | The receiver dropped the connection at 700 MiB | 34.18% | 339,192,896 `beyond-eof`, 1,073,741,824 `not-declared` |
-| `real-boundary-cut.lime` | Cut exactly between the second and third range | 49.98% | 1,073,741,824 `not-declared`, visible only through the RAM map |
+| `real-interrupted.lime` (734,003,200 bytes) | The receiver dropped the connection at 700 MiB | 34.18% | 339,192,896 `beyond-eof`, 1,073,741,824 `not-declared` |
+| `real-boundary-cut.lime` (1,073,196,096 bytes) | Cut exactly between the second and third range | 49.98% | 1,073,741,824 `not-declared`, visible only through the RAM map |
 
 Volatility 3 2.28.2 opens the two damaged files as a `LimeLayer` with exit code 0 and no warning. The images, their SHA-256 values and the `/proc/iomem` saved at capture are published at <https://github.com/Class-now/lime-coverage/releases/tag/images-2026-12>, so the table can be reproduced.
 
@@ -92,7 +94,7 @@ not-declared	0x9000	0xa000	4096	expected
 ```
 
 - The first row describes the whole file. `Bytes` is the file size. `Detail` holds the totals.
-- `coverage` is expected bytes present in the file divided by all expected bytes. It rounds down to two decimals, so `100.00%` always means every expected byte is present.
+- `coverage` is expected bytes present in the file divided by all expected bytes, here `expected_backed=8192` over `expected=16384`. The file size (8,256, which includes two 32-byte headers) is not part of it. It rounds down to two decimals, so `100.00%` always means every expected byte is present.
 - Every other row is one physical range, with the end excluded. `Bytes` is the length of the range.
 - `Plan` is `expected` inside the RAM map, `outside-plan` for declared bytes the map does not list (they are reported but do not count toward coverage), and `unknown` without a map.
 - Ranges absent from both the image and the map produce no row.
@@ -163,6 +165,7 @@ LiME format reference: [lime.h](https://github.com/jtsylve/LiME/blob/master/src/
 
 ## Changes
 
+- 1.1.2 (2026-12-14): documentation only. VALIDATION.md gave one size for all three samples. They are 16,480, 8,256 and 12,352 bytes, and both documents now give each file's size next to its coverage. The plugin, the converter and the tests are unchanged apart from the version number.
 - 1.1.1 (2026-12-14): validation on real LiME captures (VALIDATION.md) and seven real-image tests. `samples/iomem_to_csv.py` now reads real `linux.iomem` output, where the `System RAM` entries sit below the root resource.
 - 1.1.0 (2026-12-10): `vol -f`, `--iomem`, the converter, `truncated-header` rows.
 

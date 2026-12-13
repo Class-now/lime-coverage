@@ -1,6 +1,16 @@
 # Validation against real LiME captures
 
-The samples in the ZIP are 16 KB synthetic files. This page checks the plugin against real acquisitions: one complete LiME capture of a 2 GiB virtual machine, one whose network transfer was dropped, and one cut at a range boundary. Every number the plugin prints is compared with a number worked out by hand from the `/proc/iomem` saved at capture time and the position of the cut.
+The three samples in the ZIP are small synthetic files. Their source machine has 16,384 bytes of System RAM in three ranges (`samples/iomem.txt`), and the files differ in size because they stop at different points:
+
+| Sample | File size | Headers in the file | Expected RAM in the file | Coverage |
+|---|---:|---:|---:|---:|
+| `samples/complete.lime` | 16,480 bytes | 3 | 16,384 of 16,384 bytes | 100.00% |
+| `samples/incomplete.lime` | 8,256 bytes | 2 | 8,192 of 16,384 bytes | 50.00% |
+| `samples/boundary-cut.lime` | 12,352 bytes | 2 | 12,288 of 16,384 bytes | 75.00% |
+
+File size and coverage are different quantities. The file size counts every byte, including one 32-byte header per range. Coverage counts only the bytes of expected RAM that are in the file, divided by all expected RAM. So `incomplete.lime` is 8,256 bytes long and holds 8,256 − 2 × 32 = 8,192 bytes of RAM.
+
+This page checks the plugin against real acquisitions: one complete LiME capture of a 2 GiB virtual machine, one whose network transfer was dropped, and one cut at a range boundary. Every number the plugin prints is compared with a number worked out by hand from the `/proc/iomem` saved at capture time and the position of the cut.
 
 All output quoted here is in `validation/real-run.txt`, copied from the terminal without editing.
 
