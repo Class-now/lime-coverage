@@ -1,4 +1,7 @@
-"""Read-only coverage checks for uncompressed, little-endian LiME v1 images."""
+"""Read-only coverage checks for uncompressed, little-endian LiME v1 images.
+
+Donated under Volatility Foundation, Inc. Individual Contributor Licensing Agreement.
+"""
 
 import csv
 import logging
@@ -225,7 +228,7 @@ class LimeCoverage(interfaces.plugins.PluginInterface):
     """Check LiME image coverage against the file boundary and an optional RAM map."""
 
     _required_framework_version = (2, 0, 0)
-    _version = (1, 1, 0)
+    _version = (1, 1, 1)
 
     @classmethod
     def get_requirements(cls):

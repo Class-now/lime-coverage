@@ -1,4 +1,4 @@
-# README commands, top to bottom, in a new empty venv (Python 3.13.15, MINGW64_NT-10.0-26200), 2026-12-10T11:05Z
+# README commands, top to bottom, in a new empty venv (Python 3.13.15, MINGW64_NT-10.0-26200), 2026-12-13T17:09Z
 
 $ python -m pip install -q -r requirements.txt
 
@@ -14,7 +14,7 @@ Home-page: https://github.com/volatilityfoundation/volatility3/
 Author: 
 Author-email: Volatility Foundation <volatility@volatilityfoundation.org>
 License: VSL
-Location: E:\contest-data\1231-volatility-fix\readme-venv\Lib\site-packages
+Location: E:\contest-data\1231-volatility\build\fix-111\venv\Lib\site-packages
 Requires: pefile
 Required-by: 
 exit=0
@@ -192,10 +192,10 @@ No further results will be produced
 exit=1
 
 $ python -m unittest discover tests
-...................ss....
+...................sssssss....
 ----------------------------------------------------------------------
-Ran 25 tests in 93.177s
+Ran 30 tests in 22.734s
 
-OK (skipped=2)
+OK (skipped=7)
 exit=0
 

@@ -25,6 +25,18 @@ vol --offline --quiet -p plugins -f samples/boundary-cut.lime limecoverage.LimeC
 
 Volatility's built-in LiME layer opens all three files without a warning (`vol -f samples/<file> layerwriter --list` shows a `LimeLayer` each time, see `validation/builtin-lime-layer.txt`). On `incomplete.lime` it registers the range up to `0x5fff` from the header, and a read at `0x5000` fails only when some later plugin happens to touch it. `boundary-cut.lime` is a well-formed LiME file, so nothing in the file itself says that `0x9000–0x9fff` is missing. Only the RAM map recorded at acquisition shows it.
 
+## Checked on real captures
+
+The same three situations were reproduced with real LiME acquisitions of a 2 GiB virtual machine, and every number was compared with hand arithmetic from the saved `/proc/iomem` and the position of the cut ([VALIDATION.md](VALIDATION.md), output in `validation/real-run.txt`).
+
+| Real capture | What happened | Coverage | Missing bytes |
+|---|---|---:|---|
+| `real-complete.lime` (2,146,937,952 bytes) | Full acquisition over TCP | 100.00% | none; the three ranges equal the three `System RAM` lines of `/proc/iomem` |
+| `real-interrupted.lime` | The receiver dropped the connection at 700 MiB | 34.18% | 339,192,896 `beyond-eof`, 1,073,741,824 `not-declared` |
+| `real-boundary-cut.lime` | Cut exactly between the second and third range | 49.98% | 1,073,741,824 `not-declared`, visible only through the RAM map |
+
+Volatility 3 2.28.2 opens the two damaged files as a `LimeLayer` with exit code 0 and no warning. The images, their SHA-256 values and the `/proc/iomem` saved at capture are published at <https://github.com/Class-now/lime-coverage/releases/tag/images-2026-12>, so the table can be reproduced.
+
 ## How it differs from existing tools
 
 | Tool | What it checks | What only LiME Coverage does |
@@ -51,7 +63,7 @@ Volatility's built-in LiME layer opens all three files without a warning (`vol -
 python -m pip install -r requirements.txt
 ```
 
-`requirements.txt` asks for `volatility3>=2.28.2`. Every command in this README was run in an empty virtual environment with Volatility 3 2.28.2, the newest release on PyPI on 2026-12-10 (`validation/readme-run.txt`). No kernel symbols, network access or extra packages are needed. Copy `plugins/limecoverage.py` into any directory you pass with `-p`.
+`requirements.txt` asks for `volatility3>=2.28.2`. Every command in this README was run in an empty virtual environment with Volatility 3 2.28.2, the newest release on PyPI on 2026-12-13 UTC (`validation/readme-run.txt`). No kernel symbols, network access or extra packages are needed. Copy `plugins/limecoverage.py` into any directory you pass with `-p`.
 
 ## Usage
 
@@ -62,7 +74,7 @@ vol [-r json] -p plugins limecoverage.LimeCoverage --image IMAGE [--iomem IOMEM 
 
 - **Image.** Pass it with `-f` like any other plugin. Volatility stacks its LiME layer, and the plugin walks down from that layer to the file below it. `--image PATH` reads a file directly and gives the same rows.
 - **RAM map, option 1.** `--iomem FILE` takes `/proc/iomem` exactly as saved on the source machine by root (`cat /proc/iomem > iomem.txt`, before running LiME). Top-level `System RAM` lines are the ranges LiME acquires. A file saved without root shows `00000000-00000000` everywhere and is rejected.
-- **RAM map, option 2.** `--expected FILE` takes a CSV with the header `start,length`, decimal or `0x` hex, lengths in bytes. `python samples/iomem_to_csv.py FILE > expected.csv` writes it from `/proc/iomem` or from the output of `vol -f IMAGE linux.iomem` (default text, `-r csv` or `-r json`), for images that arrive without an acquisition record. It uses only the standard library, so it also runs on the acquisition host.
+- **RAM map, option 2.** `--expected FILE` takes a CSV with the header `start,length`, decimal or `0x` hex, lengths in bytes. `python samples/iomem_to_csv.py FILE > expected.csv` writes it from `/proc/iomem` or from the output of `vol -f IMAGE linux.iomem` (default text, `-r csv` or `-r json`), for images that arrive without an acquisition record. All four sources give the same CSV for the real capture (VALIDATION.md). It uses only the standard library, so it also runs on the acquisition host.
 - **Without a map.** The file is still checked against its own headers, and coverage is `unknown`.
 
 ## Reading the output
@@ -136,6 +148,7 @@ Planned next: ELF core and compressed AVML through the same table, since Volatil
 ## Limits
 
 - `file-backed` means the bytes are in the file. Zero-filled pages, smear, payload authenticity and chain of custody need their own checks.
+- A real example of that limit is in VALIDATION.md: with its default `timeout=1000`, LiME replaced 1.6 GB of a slow capture with zeros and still sent a matching digest. The file is full-size and reports 100.00%. Acquire with `timeout=0`.
 - The result is only as good as the RAM map you supply. Save `/proc/iomem` in the same session as the acquisition.
 
 ## Tests
@@ -144,6 +157,13 @@ Planned next: ELF core and compressed AVML through the same table, since Volatil
 python -m unittest discover tests
 ```
 
-The 25 tests cover the range arithmetic against a byte-by-byte oracle, every row of the tables above, the iomem readers, and the command line with both `-f` and `--image` (skipped if `vol` is not installed).
+The 30 tests cover the range arithmetic against a byte-by-byte oracle, every row of the tables above, the iomem readers, and the command line with both `-f` and `--image` (skipped if `vol` is not installed). Seven of them check the real captures against the hand-computed byte counts. They are skipped until `LIMECOVERAGE_REAL_DIR` points at the downloaded images (VALIDATION.md, "Run it yourself").
 
 LiME format reference: [lime.h](https://github.com/jtsylve/LiME/blob/master/src/lime.h).
+
+## Changes
+
+- 1.1.1 (2026-12-14): validation on real LiME captures (VALIDATION.md) and seven real-image tests. `samples/iomem_to_csv.py` now reads real `linux.iomem` output, where the `System RAM` entries sit below the root resource.
+- 1.1.0 (2026-12-10): `vol -f`, `--iomem`, the converter, `truncated-header` rows.
+
+Donated under Volatility Foundation, Inc. Individual Contributor Licensing Agreement.
