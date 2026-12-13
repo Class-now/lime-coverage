@@ -1,0 +1,3 @@
+# Keep every file byte for byte on checkout: the samples and saved outputs are compared by content,
+# and a Windows checkout that turns LF into CRLF makes `samples/make_samples.py --check` report a difference.
+* -text
