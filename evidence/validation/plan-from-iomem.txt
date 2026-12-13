@@ -1,0 +1,9 @@
+$ vol -p plugins limecoverage.Plan --iomem iomem-complete.txt
+Volatility 3 Framework 2.28.2
+
+Start	End	Length	Name
+
+0x1000	0x9fbff	650240	System RAM
+0x100000	0x3ffdbfff	1072545792	System RAM
+0x100000000	0x13fffffff	1073741824	System RAM
+exit=0

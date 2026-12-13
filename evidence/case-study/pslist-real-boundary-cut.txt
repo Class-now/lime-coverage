@@ -1,0 +1,6 @@
+$ vol -q -s isf -f real-boundary-cut.lime linux.pslist
+Volatility 3 Framework 2.28.2
+
+OFFSET (V)	PID	TID	PPID	COMM	UID	GID	EUID	EGID	CREATION TIME	File output
+
+exit=0 seconds=13

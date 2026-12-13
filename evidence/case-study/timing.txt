@@ -1,0 +1,29 @@
+# 2026-12-14T05:14:53+09:00
+# machine: AMD Ryzen 7 3700X (8 cores), 48 GB RAM, images on an NVMe SSD, Windows 11, Git Bash
+# volatility3 2.28.2 python 3.13.15 Windows
+# real-interrupted.lime 734003200 bytes, real-complete.lime 2146937952 bytes
+
+$ vol -q -p plugins -f real-interrupted.lime limecoverage.Coverage --iomem iomem-complete.txt
+run 1: 9.797 s  exit=0  summary: incomplete 734003136 34.18%
+run 2: 3.517 s  exit=0  summary: incomplete 734003136 34.18%
+run 3: 3.430 s  exit=0  summary: incomplete 734003136 34.18%
+run 4: 3.325 s  exit=0  summary: incomplete 734003136 34.18%
+
+$ vol -q -p plugins -f real-interrupted.lime limecoverage.Coverage --iomem iomem-complete.txt --digest real-interrupted.lime.sha256
+run 1: 4.563 s  exit=0  summary: incomplete 734003136 34.18%
+run 2: 4.437 s  exit=0  summary: incomplete 734003136 34.18%
+run 3: 4.953 s  exit=0  summary: incomplete 734003136 34.18%
+
+$ vol -q -p plugins -f real-complete.lime limecoverage.Coverage --iomem iomem-complete.txt
+run 1: 3.671 s  exit=0  summary: complete 2146937856 100.00%
+run 2: 3.925 s  exit=0  summary: complete 2146937856 100.00%
+run 3: 3.343 s  exit=0  summary: complete 2146937856 100.00%
+
+$ vol -q -p plugins -f real-complete.lime limecoverage.Coverage --iomem iomem-complete.txt --digest real-complete.lime.sha256
+run 1: 5.103 s  exit=0  summary: complete 2146937856 100.00%
+run 2: 5.332 s  exit=0  summary: complete 2146937856 100.00%
+run 3: 5.303 s  exit=0  summary: complete 2146937856 100.00%
+
+$ vol -q -p plugins -s isf -f real-complete.lime limecoverage.KernelCoverage
+run 1: 16.888 s  exit=0  summary: complete 2146937856 100.00%
+run 2: 14.196 s  exit=0  summary: complete 2146937856 100.00%

@@ -1,0 +1,13 @@
+$ vol -p plugins -s isf -f real-interrupted.lime limecoverage.KernelCoverage
+WARNING  volatility3.plugins.linux.iomem: Unable to follow pointer to name for resource object at 0x89013ffce880, replaced with UnreadableValue
+WARNING  volatility3.plugins.linux.iomem: Unable to follow pointer to start and end for resource object at 0x89013ffce880. Skipping entry.
+Volatility 3 Framework 2.28.2
+
+Kind	State	Start	End	Length	FileOffset	Plan	Rate	Detail
+
+summary	incomplete	N/A	N/A	734003136	N/A	declared	68.39%	734003136 of 1073196032 declared bytes are in the file; beyond-eof 339192896; no plan given, so ranges the headers never declared cannot be seen; container LiME v1 (Volatility LimeLayer); file 734003200 bytes; plan kernel resource tree (1 resources read, 2 unreadable); no System RAM could be read, so the plan is unknown - give --iomem from the acquisition; 1 resource entries the kernel was using are not in this image, which by itself shows the image is missing RAM
+range	file-backed	0x1000	0x9fbff	650240	0x20	-	N/A	N/A
+range	file-backed	0x100000	0x2bc613bf	733352896	0x9ec40	-	N/A	N/A
+range	beyond-eof	0x2bc613c0	0x3ffdbfff	339192896	0x2bc00000	-	N/A	N/A
+kernel	missing-kernel-data	0x13ffce880	N/A	0	N/A	-	N/A	struct resource at virtual 0x89013ffce880: physical 0x13ffce880 (direct map; the page tables for it are missing too) is not-declared in this image
+exit=0

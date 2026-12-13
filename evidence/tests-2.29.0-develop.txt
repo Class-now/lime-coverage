@@ -1,0 +1,85 @@
+# volatility3 2.29.0 develop (commit d65e75a2, 2026-12-14) python 3.13.15; LIMECOV_REAL_DIR=<the captures>
+# 2026-12-14T05:28:23+09:00
+$ python -m unittest discover -s tests -v
+test_avml_zero_blocks_are_labelled (test_cli.RealCaptures.test_avml_zero_blocks_are_labelled) ... ok
+test_boundary_cut (test_cli.RealCaptures.test_boundary_cut) ... ok
+test_complete (test_cli.RealCaptures.test_complete) ... ok
+test_digest (test_cli.RealCaptures.test_digest) ... ok
+test_elf (test_cli.RealCaptures.test_elf) ... ok
+test_elf_cut (test_cli.RealCaptures.test_elf_cut) ... ok
+test_interrupted (test_cli.RealCaptures.test_interrupted) ... ok
+test_kernel_coverage (test_cli.RealCaptures.test_kernel_coverage) ... ok
+test_zero_tail (test_cli.RealCaptures.test_zero_tail) ... ok
+test_bad_digest_file (test_cli.Samples.test_bad_digest_file) ... ok
+test_boundary_cut_is_only_visible_with_a_plan (test_cli.Samples.test_boundary_cut_is_only_visible_with_a_plan) ... ok
+test_complete (test_cli.Samples.test_complete) ... ok
+test_cut_inside_a_header (test_cli.Samples.test_cut_inside_a_header) ... ok
+test_cut_inside_a_header_without_plan_is_still_incomplete (test_cli.Samples.test_cut_inside_a_header_without_plan_is_still_incomplete) ... ok
+test_digest (test_cli.Samples.test_digest) ... ok
+test_duplicate_header (test_cli.Samples.test_duplicate_header) ... ok
+test_elf_core (test_cli.Samples.test_elf_core) ... ok
+test_empty_file (test_cli.Samples.test_empty_file) ... ok
+test_headers_out_of_address_order (test_cli.Samples.test_headers_out_of_address_order) ... ok
+test_interrupted_payload (test_cli.Samples.test_interrupted_payload) ... ok
+test_not_lime_is_an_error_row (test_cli.Samples.test_not_lime_is_an_error_row) ... ok
+test_only_one_plan_source (test_cli.Samples.test_only_one_plan_source) ... ok
+test_plan_round_trip_through_csv (test_cli.Samples.test_plan_round_trip_through_csv) ... ok
+test_trailing_data (test_cli.Samples.test_trailing_data) ... ok
+test_unprivileged_iomem_is_refused (test_cli.Samples.test_unprivileged_iomem_is_refused) ... ok
+test_virtio_mem_needs_the_nested_ram (test_cli.Samples.test_virtio_mem_needs_the_nested_ram) ... ok
+test_zero_tail (test_cli.Samples.test_zero_tail) ... ok
+test_aligned_gaps_are_labelled_and_unaligned_are_not (test_intervals.AvmlGaps.test_aligned_gaps_are_labelled_and_unaligned_are_not) ... ok
+test_gap_at_the_end_of_what_was_written_is_not_labelled (test_intervals.AvmlGaps.test_gap_at_the_end_of_what_was_written_is_not_labelled) ... ok
+test_gap_not_on_a_block_boundary (test_intervals.AvmlGaps.test_gap_not_on_a_block_boundary) ... ok
+test_lime_layout_is_not_avml (test_intervals.AvmlGaps.test_lime_layout_is_not_avml) ... ok
+test_boundary_cut_only_plan_sees_it (test_intervals.Compare.test_boundary_cut_only_plan_sees_it) ... ok
+test_complete (test_intervals.Compare.test_complete) ... ok
+test_cut_inside_payload (test_intervals.Compare.test_cut_inside_payload) ... ok
+test_empty_file (test_intervals.Compare.test_empty_file) ... ok
+test_overlapping_plan_lines_are_merged (test_intervals.Compare.test_overlapping_plan_lines_are_merged) ... ok
+test_partially_planned_segment_splits_at_plan_edge (test_intervals.Compare.test_partially_planned_segment_splits_at_plan_edge) ... ok
+test_trailing_data_alone_does_not_block_complete (test_intervals.Compare.test_trailing_data_alone_does_not_block_complete) ... ok
+test_truncated_header_blocks_complete (test_intervals.Compare.test_truncated_header_blocks_complete) ... ok
+test_unplanned_declared_range_is_reported_but_not_counted (test_intervals.Compare.test_unplanned_declared_range_is_reported_but_not_counted) ... ok
+test_without_plan_is_unknown_not_complete (test_intervals.Compare.test_without_plan_is_unknown_not_complete) ... ok
+test_never_rounds_up_to_100 (test_intervals.FloorPercent.test_never_rounds_up_to_100) ... ok
+test_real_interrupted_numbers (test_intervals.FloorPercent.test_real_interrupted_numbers) ... ok
+test_zero_and_empty (test_intervals.FloorPercent.test_zero_and_empty) ... ok
+test_random_layouts (test_intervals.RandomisedAgainstNaive.test_random_layouts) ... ok
+test_every_renderer (test_iomem.LinuxIomemOutput.test_every_renderer) ... ok
+test_real_outputs_saved_from_the_vm_image (test_iomem.LinuxIomemOutput.test_real_outputs_saved_from_the_vm_image) ... ok
+test_unrecognised (test_iomem.LinuxIomemOutput.test_unrecognised) ... ok
+test_bad_rows (test_iomem.PlanCsv.test_bad_rows) ... ok
+test_decimal_values (test_iomem.PlanCsv.test_decimal_values) ... ok
+test_length_must_match_inclusive_end (test_iomem.PlanCsv.test_length_must_match_inclusive_end) ... ok
+test_reads_volatility_csv_with_tree_depth (test_iomem.PlanCsv.test_reads_volatility_csv_with_tree_depth) ... ok
+test_round_trip (test_iomem.PlanCsv.test_round_trip) ... ok
+test_children_of_ram_are_not_counted_twice (test_iomem.ProcIomem.test_children_of_ram_are_not_counted_twice) ... ok
+test_end_is_inclusive_in_lengths (test_iomem.ProcIomem.test_end_is_inclusive_in_lengths) ... ok
+test_garbage_is_refused (test_iomem.ProcIomem.test_garbage_is_refused) ... ok
+test_nested_virtio_mem_ram_counts_like_lime_1_12 (test_iomem.ProcIomem.test_nested_virtio_mem_ram_counts_like_lime_1_12) ... ok
+test_no_ram (test_iomem.ProcIomem.test_no_ram) ... ok
+test_sample (test_iomem.ProcIomem.test_sample) ... ok
+test_unprivileged_read_is_refused (test_iomem.ProcIomem.test_unprivileged_read_is_refused) ... ok
+test_cut_inside_payload_is_a_segment_not_an_issue (test_lenient.Walk.test_cut_inside_payload_is_a_segment_not_an_issue) ... ok
+test_empty_file (test_lenient.Walk.test_empty_file) ... ok
+test_every_cut_inside_the_first_header (test_lenient.Walk.test_every_cut_inside_the_first_header) ... ok
+test_every_cut_inside_the_second_header (test_lenient.Walk.test_every_cut_inside_the_second_header) ... ok
+test_not_lime_at_start (test_lenient.Walk.test_not_lime_at_start) ... ok
+test_overlapping_and_out_of_order_headers_stop_the_walk (test_lenient.Walk.test_overlapping_and_out_of_order_headers_stop_the_walk) ... ok
+test_partial_magic_at_end_is_a_cut_header (test_lenient.Walk.test_partial_magic_at_end_is_a_cut_header) ... ok
+test_samples_match_what_make_samples_says (test_lenient.Walk.test_samples_match_what_make_samples_says) ... ok
+test_short_trailing_junk (test_lenient.Walk.test_short_trailing_junk) ... ok
+test_trailing_junk (test_lenient.Walk.test_trailing_junk) ... ok
+test_whole_file (test_lenient.Walk.test_whole_file) ... ok
+test_wrong_version_later_in_file (test_lenient.Walk.test_wrong_version_later_in_file) ... ok
+test_identical_to_plugin_copy (test_standalone.Standalone.test_identical_to_plugin_copy) ... ok
+test_plan_from_proc_iomem (test_standalone.Standalone.test_plan_from_proc_iomem) ... ok
+test_stdin_and_top_level_only (test_standalone.Standalone.test_stdin_and_top_level_only) ... ok
+test_unprivileged_exit_code (test_standalone.Standalone.test_unprivileged_exit_code) ... ok
+
+----------------------------------------------------------------------
+Ran 76 tests in 148.438s
+
+OK
+exit=0

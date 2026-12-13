@@ -1,0 +1,58 @@
+$ vol -q -s isf -f real-complete.lime linux.lsmod
+Volatility 3 Framework 2.28.2
+
+Offset	Module Name	Code Size	Taints	Load Arguments	File Output
+
+0xffffc0890140	lime	0x7000	OOT_MODULE,UNSIGNED_MODULE	compress=None, timeout=None, digest=p, localhostonly=None, format=, dio=None, path=p	N/A
+0xffffc087a340	tls	0x26000			N/A
+0xffffc085d580	binfmt_misc	0x6000			N/A
+0xffffc084b140	nls_iso8859_1	0x3000			N/A
+0xffffc0831ac0	kvm_amd	0x34000		vnmi=None, intercept_smi=None, dump_invalid_vmcb=None, avic=None, tsc_scaling=None, lbrv=None, vgif=None, vls=None, nrips=None, nested=None, npt=None, pause_filter_count_max=None, pause_filter_count_shrink=None, pause_filter_count_grow=None, pause_filter_count=None, pause_filter_thresh=None, force_avic=None, debug_swap=None, sev_es=None, sev=None	N/A
+0xffffc0805540	ccp	0x24000		max_devs=None, nqueues=None, dmaengine=None, dma_chan_attr=None, psp_init_on_probe=None, init_ex_path=, psp_probe_timeout=None, psp_cmd_timeout=None	N/A
+0xffffc0856500	ppdev	0x6000			N/A
+0xffffc07566c0	kvm	0x157000		halt_poll_ns_shrink=None, halt_poll_ns_grow_start=None, halt_poll_ns_grow=None, halt_poll_ns=None, mitigate_smt_rsb=None, eager_page_split=None, enable_pmu=None, pi_inject_timer=None, force_emulation_prefix=None, enable_vmware_backdoor=None, vector_hashing=None, lapic_timer_advance_ns=None, tsc_tolerance_ppm=None, kvmclock_periodic_sync=None, min_timer_period_us=None, report_ignored_msrs=None, ignore_msrs=None, tdp_mmu=None, flush_on_reuse=None, nx_huge_pages_recovery_period_ms=None, nx_huge_pages_recovery_ratio=None, nx_huge_pages=None, mmio_caching=None	N/A
+0xffffc06910c0	irqbypass	0x3000			N/A
+0xffffc067de40	parport_pc	0xd000		init_mode=, verbose_probing=None, dma=None,None,None,None,None,None,None,None,None,None,None,None,None,None,None,None, irq=None,None,None,None,None,None,None,None,None,None,None,None,None,None,None,None, io_hi=None,None,None,None,None,None,None,None,None,None,None,None,None,None,None,None,None, io=None,None,None,None,None,None,None,None,None,None,None,None,None,None,None,None,None	N/A
+0xffffc066a800	parport	0x12000			N/A
+0xffffc065d180	input_leds	0x3000			N/A
+0xffffc06538c0	joydev	0x8000			N/A
+0xffffc06483c0	serio_raw	0x5000			N/A
+0xffffc0641340	sch_fq_codel	0x6000			N/A
+0xffffc0634680	dm_multipath	0xb000		queue_if_no_path_timeout_secs=None	N/A
+0xffffc062a100	msr	0x3000		allow_writes=None	N/A
+0xffffc06241c0	efi_pstore	0x3000		pstore_disable=None, record_size=None	N/A
+0xffffc061d680	nfnetlink	0x5000			N/A
+0xffffc0612680	dmi_sysfs	0x6000			N/A
+0xffffc0609840	ip_tables	0x8000			N/A
+0xffffc05f7f80	x_tables	0x10000			N/A
+0xffffc05e5d40	autofs4	0xe000			N/A
+0xffffc05371c0	btrfs	0x1f7000			N/A
+0xffffc03e0ac0	blake2b_generic	0x6000			N/A
+0xffffc03d7bc0	raid10	0x13000			N/A
+0xffffc03b9440	raid456	0x30000		devices_handle_discard_safely=None	N/A
+0xffffc0374480	async_raid6_recov	0x5000			N/A
+0xffffc038c100	async_memcpy	0x4000			N/A
+0xffffc0361280	async_pq	0x5000			N/A
+0xffffc037a200	async_xor	0x4000			N/A
+0xffffc036e100	async_tx	0x4000			N/A
+0xffffc0364180	xor	0x5000			N/A
+0xffffc0343d40	raid6_pq	0x1f000			N/A
+0xffffc0334040	libcrc32c	0x3000			N/A
+0xffffc0305900	raid1	0xf000			N/A
+0xffffc0300700	raid0	0x6000		default_layout=None	N/A
+0xffffc0314280	crct10dif_pclmul	0x3000			N/A
+0xffffc02a7280	crc32_pclmul	0x3000			N/A
+0xffffc0316a00	ahci	0xc000		mask_port_map=, mobile_lpm_policy=None, marvell_enable=None	N/A
+0xffffc030e340	polyval_clmulni	0x3000			N/A
+0xffffc02e66c0	psmouse	0x35000		resync_time=None, resetafter=None, a4tech_workaround=None, smartscroll=None, rate=None, resolution=None, proto=None, synaptics_intertouch=None, elantech_smbus=None	N/A
+0xffffc02be280	polyval_generic	0x3000			N/A
+0xffffc02964c0	ghash_clmulni_intel	0x4000			N/A
+0xffffc02b11c0	sha256_ssse3	0x8000			N/A
+0xffffc029fe80	libahci	0xd000		devslp_idle_timeout=None, ahci_em_messages=None, ignore_sss=None, skip_host_reset=None	N/A
+0xffffc02919c0	sha1_ssse3	0x8000			N/A
+0xffffc0280440	vga16fb	0x8000			N/A
+0xffffc02750c0	vgastate	0x5000			N/A
+0xffffc0269300	aesni_intel	0x57000			N/A
+0xffffc0211140	crypto_simd	0x4000			N/A
+0xffffc0209400	cryptd	0x6000		cryptd_max_cpu_qlen=None	N/A
+exit=0 seconds=19

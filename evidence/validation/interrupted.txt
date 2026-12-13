@@ -1,0 +1,12 @@
+$ vol -p plugins -f real-interrupted.lime limecoverage.Coverage --iomem iomem-complete.txt --digest real-interrupted.lime.sha256
+Volatility 3 Framework 2.28.2
+
+Kind	State	Start	End	Length	FileOffset	Plan	Rate	Detail
+
+summary	incomplete	N/A	N/A	734003136	N/A	plan	34.18%	734003136 of 2146937856 planned bytes are in the file; beyond-eof 339192896; not-declared 1073741824; container LiME v1 (Volatility LimeLayer); file 734003200 bytes; plan --iomem
+range	file-backed	0x1000	0x9fbff	650240	0x20	planned	N/A	System RAM
+range	file-backed	0x100000	0x2bc613bf	733352896	0x9ec40	planned	N/A	System RAM
+range	beyond-eof	0x2bc613c0	0x3ffdbfff	339192896	0x2bc00000	planned	N/A	System RAM
+range	not-declared	0x100000000	0x13fffffff	1073741824	N/A	planned	N/A	System RAM
+file	digest-mismatch	N/A	N/A	734003200	0x0	-	N/A	sha256 of the file is e3e3e0b3c6062ecd371b1cd57961bd19d440e267607bd8d323575060ac40b6d8, LiME's digest says 387dc2bd3e8e75c22eb01f52dfed548941f337e0f92f858d07df19f7de2ec828: the file is not what LiME sent
+exit=0

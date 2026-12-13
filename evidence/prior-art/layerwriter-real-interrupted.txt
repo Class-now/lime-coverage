@@ -1,0 +1,17 @@
+$ vol -q -f real-interrupted.lime layerwriter.LayerWriter
+Volatility 3 Framework 2.28.2
+
+Status
+
+
+Volatility was unable to read a requested page:
+0x2bc00000 in layer base_layer (Offset outside of the buffer boundaries)
+
+	* The base memory file being incomplete (try re-acquiring if possible)
+	* Memory smear during acquisition (try re-acquiring if possible)
+	* An intentionally invalid page lookup (operating system protection)
+	* A bug in the plugin/volatility3 (re-run with -vvv and file a bug)
+
+No further results will be produced
+exit=1 seconds=4
+734003200 bytes written to primary.raw

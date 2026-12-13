@@ -1,0 +1,66 @@
+$ vol -p plugins -r json -f real-interrupted.lime limecoverage.Coverage --iomem iomem-complete.txt
+Volatility 3 Framework 2.28.2
+
+[
+  {
+    "Detail": "734003136 of 2146937856 planned bytes are in the file; beyond-eof 339192896; not-declared 1073741824; container LiME v1 (Volatility LimeLayer); file 734003200 bytes; plan --iomem",
+    "End": null,
+    "FileOffset": null,
+    "Kind": "summary",
+    "Length": 734003136,
+    "Plan": "plan",
+    "Rate": "34.18%",
+    "Start": null,
+    "State": "incomplete",
+    "__children": []
+  },
+  {
+    "Detail": "System RAM",
+    "End": 654335,
+    "FileOffset": 32,
+    "Kind": "range",
+    "Length": 650240,
+    "Plan": "planned",
+    "Rate": null,
+    "Start": 4096,
+    "State": "file-backed",
+    "__children": []
+  },
+  {
+    "Detail": "System RAM",
+    "End": 734401471,
+    "FileOffset": 650304,
+    "Kind": "range",
+    "Length": 733352896,
+    "Plan": "planned",
+    "Rate": null,
+    "Start": 1048576,
+    "State": "file-backed",
+    "__children": []
+  },
+  {
+    "Detail": "System RAM",
+    "End": 1073594367,
+    "FileOffset": 734003200,
+    "Kind": "range",
+    "Length": 339192896,
+    "Plan": "planned",
+    "Rate": null,
+    "Start": 734401472,
+    "State": "beyond-eof",
+    "__children": []
+  },
+  {
+    "Detail": "System RAM",
+    "End": 5368709119,
+    "FileOffset": null,
+    "Kind": "range",
+    "Length": 1073741824,
+    "Plan": "planned",
+    "Rate": null,
+    "Start": 4294967296,
+    "State": "not-declared",
+    "__children": []
+  }
+]
+exit=0

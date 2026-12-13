@@ -1,0 +1,9 @@
+$ vol -p plugins -f real-boundary-cut.lime limecoverage.Coverage
+Volatility 3 Framework 2.28.2
+
+Kind	State	Start	End	Length	FileOffset	Plan	Rate	Detail
+
+summary	unknown	N/A	N/A	1073196032	N/A	declared	100.00%	1073196032 of 1073196032 declared bytes are in the file; beyond-eof 0; no plan given, so ranges the headers never declared cannot be seen; container LiME v1 (Volatility LimeLayer); file 1073196096 bytes; plan none
+range	file-backed	0x1000	0x9fbff	650240	0x20	-	N/A	N/A
+range	file-backed	0x100000	0x3ffdbfff	1072545792	0x9ec40	-	N/A	N/A
+exit=0

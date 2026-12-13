@@ -1,0 +1,11 @@
+00000000-00000fff : Reserved
+00001000-00009fff : System RAM
+0000a000-000fffff : Reserved
+00100000-0010ffff : System RAM
+  00100000-00100fff : Kernel code
+  00101000-00101fff : Kernel data
+00110000-001fffff : PCI Bus 0000:00
+00200000-00207fff : System RAM
+00300000-00303fff : virtio-mem (virtio0)
+  00300000-00303fff : System RAM (virtio_mem)
+fec00000-fec003ff : IOAPIC 0

@@ -1,0 +1,17 @@
+$ vol -p plugins -f real-elf-cut.elf limecoverage.Coverage --iomem iomem-avml.txt
+Volatility 3 Framework 2.28.2
+
+Kind	State	Start	End	Length	FileOffset	Plan	Rate	Detail
+
+summary	incomplete	N/A	N/A	1182543760	N/A	plan	55.08%	1182543760 of 2146937856 planned bytes are in the file; beyond-eof 964394096; not-declared 0; container ELF64 core (Volatility Elf64Layer); file 1200000000 bytes; plan --iomem
+range	file-backed	0x0	0xfff	4096	0x870	unplanned	N/A	N/A
+range	file-backed	0x1000	0x9fbff	650240	0x1870	planned	N/A	System RAM
+range	file-backed	0x9fc00	0x9ffff	1024	0xa0470	unplanned	N/A	N/A
+range	file-backed	0xc0000	0xfffff	262144	0xa0870	unplanned	N/A	N/A
+range	file-backed	0x100000	0x3ffdbfff	1072545792	0xe0870	planned	N/A	System RAM
+range	file-backed	0x3ffdc000	0x3fffffff	147456	0x3ffbc870	unplanned	N/A	N/A
+range	file-backed	0xfd000000	0xfdffffff	16777216	0x3ffe0870	unplanned	N/A	N/A
+range	file-backed	0xfffc0000	0xffffffff	262144	0x40fe0870	unplanned	N/A	N/A
+range	file-backed	0x100000000	0x10684838f	109347728	0x41020870	planned	N/A	System RAM
+range	beyond-eof	0x106848390	0x13fffffff	964394096	0x47868c00	planned	N/A	System RAM
+exit=0

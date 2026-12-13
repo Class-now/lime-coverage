@@ -1,0 +1,32 @@
+name: tests
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"  # weekly, to notice when Volatility's develop branch changes underneath
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        volatility: ["release", "develop"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Volatility 3 (latest release from PyPI, or the develop branch)
+        shell: bash
+        run: |
+          if [ "${{ matrix.volatility }}" = release ]; then
+            pip install volatility3
+          else
+            pip install "volatility3 @ git+https://github.com/volatilityfoundation/volatility3@develop"
+          fi
+          python -c "import volatility3.framework as f; print('volatility3', f.constants.PACKAGE_VERSION)"
+      - name: Samples are reproducible
+        run: python -I samples/make_samples.py --check
+      - name: Tests (the real captures are skipped here; see VALIDATION.md to run them)
+        run: python -m unittest discover -s tests -v

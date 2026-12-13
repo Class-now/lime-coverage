@@ -1,0 +1,10 @@
+$ vol -p plugins -f real-snappy.avml limecoverage.Coverage --iomem iomem-avml.txt
+WARNING  volatility3.framework.layers.avml: AVML file detected, but snappy library could not be found
+Please install the snappy from your distribution or https://google.github.io/snappy/.
+ERROR    volatility3.plugins.limecoverage: compressed AVML file, but Volatility could not stack it (is the snappy library installed?)
+Volatility 3 Framework 2.28.2
+
+Kind	State	Start	End	Length	FileOffset	Plan	Rate	Detail
+
+summary	error	N/A	N/A	0	N/A	-	N/A	compressed AVML file, but Volatility could not stack it (is the snappy library installed?)
+exit=0

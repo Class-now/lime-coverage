@@ -1,172 +1,245 @@
-# LiME Coverage for Volatility 3
+# LiME Coverage 2.0 - is this memory image complete?
 
-When a Volatility query comes back empty, the analyst has to know whether the evidence was absent or the bytes were never captured.
-LiME Coverage answers the second question first. Before any symbols or analysis plugins, it reports which physical RAM ranges a LiME image really holds, where the file ends inside a declared range, and which RAM ranges the acquisition never declared.
-It runs as an ordinary Volatility 3 plugin (`vol -f image.lime limecoverage.LimeCoverage`) and needs no kernel symbols.
+Your Linux memory analysis comes back empty - no processes, no modules - and Volatility exits 0.
+Is the machine clean, or is the image missing the memory those lists lived in? On a real LiME
+capture that lost its last gigabyte, `linux.pslist` prints **zero rows with exit code 0** where the
+complete capture of the same boot lists 124 processes ([case study](docs/CASE-STUDY.md)). LiME Coverage answers the question before you analyse: it compares
+what should have been captured, what the file's headers declare, and what is really in the file,
+and gives you a verdict, the missing ranges, and a percentage - in seconds, without symbols.
 
-## Try it in 30 seconds
-
-From the extracted directory:
-
-```sh
-python -m pip install -r requirements.txt
-vol --offline --quiet -p plugins -f samples/complete.lime limecoverage.LimeCoverage --iomem samples/iomem.txt
-vol --offline --quiet -p plugins -f samples/incomplete.lime limecoverage.LimeCoverage --iomem samples/iomem.txt
-vol --offline --quiet -p plugins -f samples/boundary-cut.lime limecoverage.LimeCoverage --iomem samples/iomem.txt
+```
+$ vol -p plugins -f real-interrupted.lime limecoverage.Coverage --iomem iomem-complete.txt --digest real-interrupted.lime.sha256
+Kind	State	Start	End	Length	FileOffset	Plan	Rate	Detail
+summary	incomplete	N/A	N/A	734003136	N/A	plan	34.18%	734003136 of 2146937856 planned bytes are in the file; beyond-eof 339192896; not-declared 1073741824; container LiME v1 (Volatility LimeLayer); file 734003200 bytes; plan --iomem
+range	file-backed	0x1000	0x9fbff	650240	0x20	planned	N/A	System RAM
+range	file-backed	0x100000	0x2bc613bf	733352896	0x9ec40	planned	N/A	System RAM
+range	beyond-eof	0x2bc613c0	0x3ffdbfff	339192896	0x2bc00000	planned	N/A	System RAM
+range	not-declared	0x100000000	0x13fffffff	1073741824	N/A	planned	N/A	System RAM
+file	digest-mismatch	N/A	N/A	734003200	0x0	-	N/A	sha256 of the file is e3e3e0b3c6062ecd371b1cd57961bd19d440e267607bd8d323575060ac40b6d8, LiME's digest says 387dc2bd3e8e75c22eb01f52dfed548941f337e0f92f858d07df19f7de2ec828: the file is not what LiME sent
 ```
 
-`samples/iomem.txt` is the `/proc/iomem` saved on the (synthetic) source machine. It lists 16,384 bytes of System RAM.
+The transfer stopped 700 MiB in: range 2 is cut at 0x2bc613c0 (its header promised more than the
+file holds), range 3, above 4 GiB, was never even declared, and the file is not what LiME sent.
 
-| Sample | File size | What happened | Coverage | Rows that explain it |
-|---|---:|---|---:|---|
-| `complete.lime` | 16,480 bytes | Full acquisition | 100.00% | three `file-backed` rows |
-| `incomplete.lime` | 8,256 bytes | Transfer stopped inside the second range's payload | 50.00% | 4,096 bytes `beyond-eof`, 4,096 bytes `not-declared` |
-| `boundary-cut.lime` | 12,352 bytes | Transfer stopped exactly between two ranges | 75.00% | 4,096 bytes `not-declared` |
+## Quick start
 
-File size is not coverage. A LiME file carries a 32-byte header in front of each range, so `complete.lime` is 16,384 + 3 × 32 = 16,480 bytes. Coverage counts only System RAM bytes: `incomplete.lime` holds 8,192 of the 16,384 expected, which is 50.00%.
+Needs Python 3.8+ and Volatility 3 2.28.2 or newer (tested with 2.28.2 and the develop branch, 2.29.0).
 
-Volatility's built-in LiME layer opens all three files without a warning (`vol -f samples/<file> layerwriter --list` shows a `LimeLayer` each time, see `validation/builtin-lime-layer.txt`). On `incomplete.lime` it registers the range up to `0x5fff` from the header, and a read at `0x5000` fails only when some later plugin happens to touch it. `boundary-cut.lime` is a well-formed LiME file, so nothing in the file itself says that `0x9000–0x9fff` is missing. Only the RAM map recorded at acquisition shows it.
+```sh
+pip install -r requirements.txt          # volatility3>=2.28.2
+vol -p plugins -f samples/interrupted.lime limecoverage.Coverage --iomem samples/iomem.txt
+```
 
-## Checked on real captures
+`samples/` holds small synthetic images, one per kind of damage, all following the plan in
+`samples/iomem.txt`. The real 2 GB captures used in [VALIDATION.md](VALIDATION.md) - four LiME files, one
+AVML file and one ELF core - are in the
+[`images-2026-12` release](https://github.com/Class-now/lime-coverage/releases/tag/images-2026-12).
 
-The same three situations were reproduced with real LiME acquisitions of a 2 GiB virtual machine, and every number was compared with hand arithmetic from the saved `/proc/iomem` and the position of the cut ([VALIDATION.md](VALIDATION.md), output in `validation/real-run.txt`).
+## When it helps
 
-| Real capture | What happened | Coverage | Missing bytes |
-|---|---|---:|---|
-| `real-complete.lime` (2,146,937,952 bytes) | Full acquisition over TCP | 100.00% | none; the three ranges equal the three `System RAM` lines of `/proc/iomem` |
-| `real-interrupted.lime` (734,003,200 bytes) | The receiver dropped the connection at 700 MiB | 34.18% | 339,192,896 `beyond-eof`, 1,073,741,824 `not-declared` |
-| `real-boundary-cut.lime` (1,073,196,096 bytes) | Cut exactly between the second and third range | 49.98% | 1,073,741,824 `not-declared`, visible only through the RAM map |
-
-Volatility 3 2.28.2 opens the two damaged files as a `LimeLayer` with exit code 0 and no warning. The images, their SHA-256 values and the `/proc/iomem` saved at capture are published at <https://github.com/Class-now/lime-coverage/releases/tag/images-2026-12>, so the table can be reproduced.
-
-## How it differs from existing tools
-
-| Tool | What it checks | What only LiME Coverage does |
-|---|---|---|
-| Volatility 3 built-in LiME layer ([lime.py](https://github.com/volatilityfoundation/volatility3/blob/v2.28.2/volatility3/framework/layers/lime.py)) | Parses headers and maps each declared range to its file offset. It does not compare a declaration with the end of the file. | Reports declared bytes past EOF and RAM ranges with no header, before analysis starts. |
-| `linux.iomem` ([iomem.py](https://github.com/volatilityfoundation/volatility3/blob/v2.28.2/volatility3/framework/plugins/linux/iomem.py)) | Lists the kernel resource tree from inside the image. Needs kernel symbols. | Turns that list (or `/proc/iomem`) into an acquisition plan and checks the file against it. |
-| Volatility 2 `pagecheck` ([command reference](https://github.com/volatilityfoundation/volatility/wiki/Command-Reference#pagecheck)) | Walks the kernel page tables and reports virtual pages that should be resident but cannot be read. Contrib plugin, non-PAE x86 only. | Works on the physical acquisition, without page tables or symbols, and gives byte counts per physical range. |
-| MemProcFS `physmemmap.txt` ([wiki](https://github.com/ufrisk/MemProcFS/wiki/FS_SysInfo_Memory)) | Shows the Windows physical memory map as interpreted from the registry. | Compares the map with the bytes actually present in the dump file, for Linux LiME captures. |
-| Frankenstein ([repository](https://github.com/jgru/frankenstein-ram-acquisition-simulation)) | Research framework that simulates acquisition strategies from a series of dumps and scores the result against a pristine dump. | Checks one received image at intake, with no pristine copy and no simulation. |
-
-## When to use it
-
-| Who | When | Look at | Next step |
+| Who | When | What they look at | What they do next |
 |---|---|---|---|
-| Evidence intake (lab technician) | On receipt of a LiME image, before it is logged as analysable | The `image` row: `coverage=` and `beyond_eof=` | 100.00% with `beyond_eof=0`: accept. Anything else: compare the file size and hash with the source copy, then request the missing transfer. |
-| Analyst | A plugin returns nothing, or fails, for an address or process | The row whose range contains that physical address | `file-backed`: the empty result is about the evidence. `beyond-eof` or `not-declared`: report the result as "not captured", not "not present". |
-| Incident responder | While the source host is still running, right after copying the image off it | `not-declared` and `beyond-eof` rows | Re-run LiME on the live host before it is rebooted or reimaged, and keep both reports. |
-| Examiner writing the report | When the analysis is finished | The `-r json` output | Attach it with the image hash, so readers see exactly which physical ranges every finding could rest on. |
-| Acquisition pipeline maintainer | After each automated collection | Exit code and the `image` row | Alert on coverage below 100.00% or a `truncated-header` row, so failed transfers are caught the same day. |
+| Analyst receiving an image | Intake, before any plugin | the summary row: `complete` / `incomplete` and the rate | Start analysis, or ask for the image again before anyone spends a day on it |
+| Analyst whose results are empty or odd | Mid-analysis: `linux.pslist` shows nothing, a known module is absent | which physical ranges are `beyond-eof` / `not-declared` | Treat "nothing found" as "not captured" for those ranges; do not conclude the system was clean |
+| Responder still on site | Right after acquisition, while the machine is running | the verdict with the `--iomem` saved during acquisition, and `--digest` | Re-acquire now (e.g. with LiME `timeout=0` if `--zero-tail` shows padding), while that is still possible |
+| Examiner writing the report | Documenting evidence integrity | the JSON output (`-r json`), saved next to the image hash | Attach it: which bytes the conclusions can and cannot rest on |
+| Analyst given an image by a third party, no notes | Intake without a plan | `limecoverage.KernelCoverage`: the plan recovered from the kernel inside the image, or `missing-kernel-data` rows | Know the image is incomplete even without acquisition records |
+| Team that builds acquisition tooling | Testing a collector or a transfer pipeline | the verdict in CI on a test VM | Catch truncation and padding regressions before they reach a case |
+
+## How it differs from what exists
+
+Measured on the same real captures (outputs in [`evidence/prior-art/`](evidence/prior-art/) and
+[`evidence/case-study/`](evidence/case-study/)):
+
+| Tool | What it tells you about an incomplete LiME file | What only LiME Coverage adds |
+|---|---|---|
+| Volatility 3 LiME layer (built in) | Nothing at load time. It registers each range at the length the header promises (`layers/lime.py`), so a cut file opens normally; a header cut mid-way makes the stacker fall back to a raw file layer without a message | Checks the promised length against the file before analysis and reports cut headers |
+| `layerwriter.LayerWriter` | On `real-interrupted.lime`: stops with exit code 1 at the first unreadable page (`0x2bc00000 in layer base_layer`) | All missing ranges at once, in physical addresses, with sizes and the range never declared |
+| `linux.pslist`, `linux.lsmod` | On `real-interrupted.lime` and `real-boundary-cut.lime`: zero rows, exit code 0 (the complete capture: 124 processes, 52 modules) | Says the 1 GiB holding those lists is `not-declared` ([case study](docs/CASE-STUDY.md)) |
+| `banners.Banners` | Finds the kernel banner in every capture - no signal | - |
+| LiME `digest=sha256` | "Different" for the interrupted file, but not where or how much; **matches** a file LiME padded with 1.6 GB of zeros | Locates the damage; `--zero-tail` measures the padding; `--digest` checks the hash in the same run |
+
+From the documentation of tools that do not run on these files:
+
+| Tool | What it does | Difference |
+|---|---|---|
+| Volatility 2 `pagecheck` ([wiki](https://github.com/volatilityfoundation/volatility/wiki/Command-Reference#pagecheck)) | Checks which virtual pages of processes are present | Works per process through page tables, needs a profile; says nothing about the physical ranges the capture was supposed to contain |
+| MemProcFS `physmemmap.txt` ([wiki](https://github.com/ufrisk/MemProcFS/wiki/FS_SysInfo_Memory)) | Shows the physical memory map | The operating system's map, not a comparison with the bytes in the file |
+| Frankenstein ([repo](https://github.com/jgru/frankenstein-ram-acquisition-simulation)) | Simulates acquisitions and measures their quality in a lab | Needs ground truth from a controlled setup; LiME Coverage works on the one file in front of you |
 
 ## Install
 
 ```sh
-python -m pip install -r requirements.txt
+pip install "volatility3>=2.28.2"
+vol -p /path/to/lime-coverage/plugins limecoverage.Coverage ...   # or copy plugins/* into volatility3/plugins/
 ```
 
-`requirements.txt` asks for `volatility3>=2.28.2`. Every command in this README was run in an empty virtual environment with Volatility 3 2.28.2, the newest release on PyPI on 2026-12-13 UTC (`validation/readme-run.txt`). No kernel symbols, network access or extra packages are needed. Copy `plugins/limecoverage.py` into any directory you pass with `-p`.
+The plugins use only Volatility 3 and the Python standard library.
 
-## Usage
+## The three plugins and the converter
+
+**`limecoverage.Coverage`** - no symbols needed.
 
 ```sh
-vol [-r json] -p plugins -f IMAGE limecoverage.LimeCoverage [--iomem IOMEM | --expected CSV]
-vol [-r json] -p plugins limecoverage.LimeCoverage --image IMAGE [--iomem IOMEM | --expected CSV]
+vol -p plugins -f IMAGE limecoverage.Coverage [--iomem FILE | --linux-iomem FILE | --plan CSV] [--digest FILE] [--zero-tail] [--top-level-only]
 ```
 
-- **Image.** Pass it with `-f` like any other plugin. Volatility stacks its LiME layer, and the plugin walks down from that layer to the file below it. `--image PATH` reads a file directly and gives the same rows.
-- **RAM map, option 1.** `--iomem FILE` takes `/proc/iomem` exactly as saved on the source machine by root (`cat /proc/iomem > iomem.txt`, before running LiME). Top-level `System RAM` lines are the ranges LiME acquires. A file saved without root shows `00000000-00000000` everywhere and is rejected.
-- **RAM map, option 2.** `--expected FILE` takes a CSV with the header `start,length`, decimal or `0x` hex, lengths in bytes. `python samples/iomem_to_csv.py FILE > expected.csv` writes it from `/proc/iomem` or from the output of `vol -f IMAGE linux.iomem` (default text, `-r csv` or `-r json`), for images that arrive without an acquisition record. All four sources give the same CSV for the real capture (VALIDATION.md). It uses only the standard library, so it also runs on the acquisition host.
-- **Without a map.** The file is still checked against its own headers, and coverage is `unknown`.
+- `--iomem`: `/proc/iomem` saved **as root** on the acquired machine (as an ordinary user every address reads 0, which is refused).
+- `--linux-iomem`: saved output of `vol linux.iomem` in any renderer (quick text, CSV, JSON).
+- `--plan`: a CSV written by `vol -r csv limecoverage.Plan ...` (below; `-r csv` goes before the plugin name) or by `tools/iomem2plan.py`.
+- Without a plan, it still checks the declared ranges against the file, but cannot see ranges no header declares - the verdict is then `unknown` unless something is already missing.
+- `--digest`: the hash file LiME wrote with `digest=sha256` (md5, sha1, sha512 also).
+- `--zero-tail`: measures the all-zero run at the end of each range (see Limits).
+- `--top-level-only`: LiME 1.11 and older write only top-level `System RAM`; LiME 1.12+ also writes System RAM nested under virtio-mem. Use this for images from old LiME.
+
+**`limecoverage.Plan`** - turns `/proc/iomem` or `linux.iomem` output into the plan.
+
+```sh
+vol -p plugins -r csv limecoverage.Plan --iomem iomem.txt > plan.csv
+```
+
+**`tools/iomem2plan.py`** - the same converter as a single file with no dependencies, for the
+acquired machine itself: `sudo cat /proc/iomem | python3 iomem2plan.py - -o plan.csv`.
+
+**`limecoverage.KernelCoverage`** (experimental) - needs symbols for the image's kernel.
+
+```sh
+vol -p plugins -s SYMBOLS -f IMAGE limecoverage.KernelCoverage
+```
+
+Recovers the plan from the kernel's resource tree (the same data `linux.iomem` reads) and runs the
+same comparison. If the tree cannot be read because its pages are not in the image, it says so and
+adds a `missing-kernel-data` row for each kernel structure that lives in missing memory - on the
+real interrupted capture, the kernel's resource entries sit at physical 0x13ffce880, in the gigabyte
+that never arrived.
+
+Like any symbol-based Volatility plugin, it first has to find the kernel in the image with the symbols
+given by `-s`: 17 s for the 2 GiB real capture on the first run and 14 s on the second. `Coverage` needs
+no symbols and took 3.3-3.9 s on the same capture, 5.1-5.3 s with `--digest` (all runs and the test
+machine: [`evidence/case-study/timing.txt`](evidence/case-study/timing.txt); the images were on an SSD,
+and a hard disk with nothing cached is slower).
 
 ## Reading the output
 
-This is `incomplete.lime` checked against `samples/iomem.txt` (`validation/incomplete-table.txt`):
+| Column | Meaning |
+|---|---|
+| Kind | `summary` (first row), `range` (physical addresses), `file` (file-level findings), `content` (`--zero-tail`), `kernel` (KernelCoverage) |
+| State | see below |
+| Start, End | physical addresses, End inclusive |
+| Length | bytes |
+| FileOffset | where the range's bytes start in the file |
+| Plan | `planned` / `unplanned` for ranges; in the summary, whether the rate is over the plan or over the declared ranges |
+| Rate | summary only, rounded **down** to 0.01% |
+| Detail | range name from the plan, or an explanation |
 
-```
-Status	PhysicalStart	PhysicalEndExclusive	Bytes	Plan	Detail
+| State | Meaning |
+|---|---|
+| `complete` / `incomplete` / `unknown` / `error` | summary verdict. `unknown`: nothing missing among the declared ranges, but no plan to check the rest against. `error`: the input could not be checked (the reason is in Detail; Volatility still exits 0, so scripts should read this column) |
+| `file-backed` | declared, and every byte is in the file |
+| `beyond-eof` | declared, but the file ends first |
+| `not-declared` | in the plan, but no header declares it |
+| `truncated-header` | the file ends inside a LiME header |
+| `trailing-data` | from this file offset to the end, the file is not counted: the bytes are not a LiME header, or they are a header that repeats or goes back below an earlier range (Detail says which). Volatility's LiME layer refuses such a file, so no plugin can read those bytes as memory either |
+| `digest-match` / `digest-mismatch` | the whole file against LiME's digest |
+| `zero-tail` | from here to the end of the range every byte is zero |
+| `missing-kernel-data` | a kernel structure that lives in memory this image lacks |
 
-image	N/A	N/A	8256	provided	file_backed=8192, beyond_eof=4096, expected=16384, expected_backed=8192, not_declared=4096, outside_plan_backed=0, coverage=50.00%
-file-backed	0x1000	0x2000	4096	expected	
-file-backed	0x4000	0x5000	4096	expected	
-beyond-eof	0x5000	0x6000	4096	expected	
-not-declared	0x9000	0xa000	4096	expected	
-```
-
-- The first row describes the whole file. `Bytes` is the file size. `Detail` holds the totals.
-- `coverage` is expected bytes present in the file divided by all expected bytes, here `expected_backed=8192` over `expected=16384`. The file size (8,256, which includes two 32-byte headers) is not part of it. It rounds down to two decimals, so `100.00%` always means every expected byte is present.
-- Every other row is one physical range, with the end excluded. `Bytes` is the length of the range.
-- `Plan` is `expected` inside the RAM map, `outside-plan` for declared bytes the map does not list (they are reported but do not count toward coverage), and `unknown` without a map.
-- Ranges absent from both the image and the map produce no row.
-
-With `-r json` placed before `-f`, the same rows come out with integer addresses (`validation/incomplete.json`). The first two entries:
+The same capture as JSON (`-r json`, without `--digest`), first two rows ([full output](evidence/validation/interrupted-json.txt)):
 
 ```json
+[
   {
-    "Bytes": 8256,
-    "Detail": "file_backed=8192, beyond_eof=4096, expected=16384, expected_backed=8192, not_declared=4096, outside_plan_backed=0, coverage=50.00%",
-    "PhysicalEndExclusive": null,
-    "PhysicalStart": null,
-    "Plan": "provided",
-    "Status": "image",
+    "Detail": "734003136 of 2146937856 planned bytes are in the file; beyond-eof 339192896; not-declared 1073741824; container LiME v1 (Volatility LimeLayer); file 734003200 bytes; plan --iomem",
+    "End": null,
+    "FileOffset": null,
+    "Kind": "summary",
+    "Length": 734003136,
+    "Plan": "plan",
+    "Rate": "34.18%",
+    "Start": null,
+    "State": "incomplete",
     "__children": []
   },
   {
-    "Bytes": 4096,
-    "Detail": "",
-    "PhysicalEndExclusive": 8192,
-    "PhysicalStart": 4096,
-    "Plan": "expected",
-    "Status": "file-backed",
+    "Detail": "System RAM",
+    "End": 654335,
+    "FileOffset": 32,
+    "Kind": "range",
+    "Length": 650240,
+    "Plan": "planned",
+    "Rate": null,
+    "Start": 4096,
+    "State": "file-backed",
     "__children": []
-  },
+  }
+  ...
+]
 ```
 
-## What each kind of gap produces
+## What each kind of damage looks like
 
-| Situation in the file | Result | Test in `tests/test_limecoverage.py` |
-|---|---|---|
-| Payload shorter than its header declares (file ends mid-range) | `beyond-eof` row for the missing part | `test_beyond_eof_and_not_declared`, `test_samples` |
-| RAM range in the map with no header (stopped between ranges, or ranges cut out later) | `not-declared` row | `test_beyond_eof_and_not_declared`, `test_samples` |
-| File ends inside a header (1–31 bytes of it) | Earlier ranges are reported, then one `truncated-header` row with the file offset and whatever start/end could be read | `TruncatedHeaderTests` (all 31 cut points), `test_dash_f_reports_a_truncated_header` |
-| Declared range the map does not list | `file-backed` row marked `outside-plan`, not counted in coverage | `test_outside_plan_is_reported_but_not_counted` |
-| Overlapping, out-of-order or inverted ranges | Error naming the file offset, exit code 1 | `test_overlap_unordered_empty_and_inverted_stop` |
-| Empty file | Error, exit code 1 | same |
-| Not a LiME file (see formats below) | Error at offset `0x0`, exit code 1 | `test_formats_out_of_scope_stop_at_offset_zero`, `test_errors_exit_nonzero` |
+Every row has a sample in `samples/` and a test in `tests/test_cli.py`.
 
-## Supported formats
+| Damage | Sample | Container | Verdict and rows |
+|---|---|---|---|
+| None | `complete.lime`, `complete.elf` | LiME layer / ELF layer | `complete`, all `file-backed` |
+| Transfer stopped inside a payload | `interrupted.lime`, `interrupted.elf` | LiME layer / ELF layer | `incomplete`; `beyond-eof` from the cut, later ranges `not-declared` (LiME) or `beyond-eof` (ELF, whose headers come first) |
+| Stopped exactly at a range boundary | `boundary-cut.lime` | LiME layer | with a plan `incomplete` + `not-declared`; without a plan `unknown` (100% of what is declared); `--digest` also catches it |
+| Stopped inside a header | `cut-header.lime` | Volatility falls back to a raw file; read by LiME Coverage's own lenient walk | `incomplete`, ranges before the cut, one `truncated-header` row |
+| Extra bytes after the end | `trailing-junk.lime` | raw file (Volatility refuses the LiME layer); lenient walk | `complete`, 100.00% - ranges as normal, one `trailing-data` row (64 bytes at file offset 0x21060) |
+| A range written twice (R1 R2 R2 R3: a retried write, two transfers joined) | `duplicate-header.lime` | raw file (Volatility's LiME layer refuses a header that starts below the previous end); lenient walk | `incomplete`, 75.75% (102400 of 135168) - ranges 1 and 2 `file-backed`; one `trailing-data` row from the repeated header to the end of the file (98368 bytes at file offset 0x19040); range 3, which comes after it, `not-declared` |
+| Ranges out of address order (R1 R3 R2) | `reversed-order.lime` | raw file (same refusal); lenient walk | `incomplete`, 51.51% (69632 of 135168) - ranges 1 and 3 `file-backed`; one `trailing-data` row from range 2's header (65568 bytes at file offset 0x11040); range 2 `not-declared` |
+| Empty file | `empty.lime` | - | `incomplete`, 0.00%, `truncated-header` at 0 |
+| LiME timeout padding | `timeout-padded.lime` | LiME layer | `complete` (the structure is whole); `--zero-tail` shows the zeroed tail |
+| virtio-mem with old LiME | `old-lime-virtio-mem.lime` + `iomem-virtio-mem.txt` | LiME layer | `incomplete` against the full plan, `complete` with `--top-level-only` |
+| Not LiME/AVML/ELF | `not-lime.bin` | raw | `error`: a raw image has no headers to check |
+| Unprivileged `/proc/iomem` | `iomem-unprivileged.txt` | - | `error`: all addresses are 0 |
 
-| Format | Status |
+| Format | Support |
 |---|---|
-| LiME v1, `format=lime` (little-endian, uncompressed) | Supported |
-| AVML without compression (writes LiME v1 headers) | Supported (`test_uncompressed_avml_is_lime_v1`) |
-| LiME `format=padded` and `format=raw` | Not supported: no headers to check. Stops with an error. |
-| LiME `compress=1` (zlib) | Not supported; Volatility 3 cannot read it either. Stops with an error. |
-| AVML compressed (snappy) | Not supported in this version. Stops with an error. |
-| ELF core (e.g. QEMU `dump-guest-memory`) | Not supported in this version. Stops with an error. |
-
-Planned next: ELF core and compressed AVML through the same table, since Volatility already maps both as segmented layers, and a symbol-backed check that rebuilds the plan from the image's own resource tree when no `/proc/iomem` was saved.
+| LiME `format=lime` (v1) | yes |
+| AVML uncompressed (LiME v1 layout) | yes; an aligned 16 MiB gap followed by later data is labelled as AVML skipping an all-zero block (it stays `not-declared`). A gap at the end of what was written is not labelled, because a stopped transfer looks the same |
+| ELF64 core (QEMU `dump-guest-memory`, kdump-style) | yes |
+| AVML compressed (snappy) | no - reported as `error` (Volatility needs the snappy library to stack it, and the payload is compressed) |
+| LiME `format=padded`, `format=raw` | no - no headers, so there are no declared ranges; compare the file size with the plan yourself |
+| LiME `compress=1` | no - Volatility 3 cannot read it either |
 
 ## Limits
 
-- `file-backed` means the bytes are in the file. Zero-filled pages, smear, payload authenticity and chain of custody need their own checks.
-- A real example of that limit is in VALIDATION.md: with its default `timeout=1000`, LiME replaced 1.6 GB of a slow capture with zeros and still sent a matching digest. The file is full-size and reports 100.00%. Acquire with `timeout=0`.
-- The result is only as good as the RAM map you supply. Save `/proc/iomem` in the same session as the acquisition.
+- **Zero-filled pages are bytes in the file.** LiME writes zeros when it gives up on a slow range (`timeout`, default 1000 ms), and the structure, size and digest all stay correct. `--zero-tail` measures the zero run at the end of each range; a long tail in the *highest* range is a strong sign, because the kernel allocates from the top of RAM, but free memory below 1 GiB is often zero too, so it is an indicator, not a verdict.
+- **Smear is not detected.** Pages that changed while LiME was reading are present and counted as present.
+- **The plan is only as good as its source.** `/proc/iomem` must be read as root on the same boot. KernelCoverage reads the plan from the image, so it fails exactly when the kernel's own data is missing - which it then reports.
+- **Exit code.** Volatility exits 0 even when the verdict is `error`; read the summary row's State.
 
-## Tests
+## Files
+
+| Path | What |
+|---|---|
+| `plugins/limecoverage.py` | the three plugins |
+| `plugins/lcov/intervals.py` | the comparison, pure Python, no Volatility imports |
+| `plugins/lcov/iomem.py` | `/proc/iomem`, `linux.iomem` and plan CSV parsing (identical to `tools/iomem2plan.py`) |
+| `plugins/lcov/lenient.py` | LiME header walk for files Volatility will not stack |
+| `samples/` | synthetic samples and `make_samples.py` to rebuild them |
+| `tests/` | unit, randomised (against a byte-by-byte model), CLI and real-capture tests |
+| `evidence/` | saved outputs behind every claim in this README and VALIDATION.md |
+| `VALIDATION.md` | the real captures and the hand-checked numbers |
+| `MOTIVATION.md` | why this exists and why it should win |
 
 ```sh
-python -m unittest discover tests
+python -m unittest discover -s tests -v                    # real captures skipped
+LIMECOV_REAL_DIR=data python -m unittest discover -s tests # with the release files
 ```
 
-The 30 tests cover the range arithmetic against a byte-by-byte oracle, every row of the tables above, the iomem readers, and the command line with both `-f` and `--image` (skipped if `vol` is not installed). Seven of them check the real captures against the hand-computed byte counts. They are skipped until `LIMECOVERAGE_REAL_DIR` points at the downloaded images (VALIDATION.md, "Run it yourself").
+`data` is the folder made by step 1 and 2 of [VALIDATION.md, "Reproduce"](VALIDATION.md#reproduce). Every
+command in this README was run from the unpacked ZIP in a new, empty venv with `evidence/readme-run.sh`;
+the transcript, which starts with the ZIP's SHA-256 and ends with the count of exit codes, is
+`readme-run-2.0.1.txt` in the [v2.0.1 release](https://github.com/Class-now/lime-coverage/releases/tag/v2.0.1).
 
-LiME format reference: [lime.h](https://github.com/jtsylve/LiME/blob/master/src/lime.h).
+## Roadmap
 
-## Changes
+- Compressed AVML: count present blocks from the snappy frame index once the layer is stacked.
+- An option in Volatility's LiME layer to warn at load time, using the same check.
+- LiME `padded` / `raw`: compare the file size with the plan.
 
-- 1.1.2 (2026-12-14): documentation only. VALIDATION.md gave one size for all three samples. They are 16,480, 8,256 and 12,352 bytes, and both documents now give each file's size next to its coverage. The plugin, the converter and the tests are unchanged apart from the version number.
-- 1.1.1 (2026-12-14): validation on real LiME captures (VALIDATION.md) and seven real-image tests. `samples/iomem_to_csv.py` now reads real `linux.iomem` output, where the `System RAM` entries sit below the root resource.
-- 1.1.0 (2026-12-10): `vol -f`, `--iomem`, the converter, `truncated-header` rows.
-
+MIT licensed. LiME Coverage 2.0.1 by Shotaro Takakura, for the 2026 Volatility Plugin Contest.
 Donated under Volatility Foundation, Inc. Individual Contributor Licensing Agreement.

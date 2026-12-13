@@ -1,0 +1,2 @@
+avml v0.21.0 https://github.com/microsoft/avml/releases/download/v0.21.0/avml
+e75597dcdcaaa8475fdc61643effb050f72aaa9cff677c7271386a9781bf4460  avml

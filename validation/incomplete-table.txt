@@ -1,9 +1,0 @@
-Volatility 3 Framework 2.28.2
-
-Status	PhysicalStart	PhysicalEndExclusive	Bytes	Plan	Detail
-
-image	N/A	N/A	8256	provided	file_backed=8192, beyond_eof=4096, expected=16384, expected_backed=8192, not_declared=4096, outside_plan_backed=0, coverage=50.00%
-file-backed	0x1000	0x2000	4096	expected	
-file-backed	0x4000	0x5000	4096	expected	
-beyond-eof	0x5000	0x6000	4096	expected	
-not-declared	0x9000	0xa000	4096	expected	

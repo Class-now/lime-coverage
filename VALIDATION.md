@@ -1,145 +1,113 @@
-# Validation against real LiME captures
+# Validation on real captures
 
-The three samples in the ZIP are small synthetic files. Their source machine has 16,384 bytes of System RAM in three ranges (`samples/iomem.txt`), and the files differ in size because they stop at different points:
+LiME Coverage was checked against memory captured for this purpose from a throwaway Ubuntu 24.04 VM
+(kernel 6.8.0-147-generic, 2 GiB of RAM laid out as 1 GiB below and 1 GiB above 4 GiB). Each expected
+number below is worked out by hand from the LiME headers, the cut position and `/proc/iomem` saved
+as root at capture time; the "LiME Coverage" column is copied from the saved output in
+[`evidence/validation/`](evidence/validation/). All six captures (four LiME, one AVML, one ELF core) are in the
+[`images-2026-12` release](https://github.com/Class-now/lime-coverage/releases/tag/images-2026-12); its
+MANIFEST.md says how every file was made and [the table below](#the-files-and-their-sha-256) lists what to
+expect after download.
 
-| Sample | File size | Headers in the file | Expected RAM in the file | Coverage |
-|---|---:|---:|---:|---:|
-| `samples/complete.lime` | 16,480 bytes | 3 | 16,384 of 16,384 bytes | 100.00% |
-| `samples/incomplete.lime` | 8,256 bytes | 2 | 8,192 of 16,384 bytes | 50.00% |
-| `samples/boundary-cut.lime` | 12,352 bytes | 2 | 12,288 of 16,384 bytes | 75.00% |
+Tested with Volatility 3 2.28.2 (the latest release, PyPI) and the develop branch (2.29.0).
 
-File size and coverage are different quantities. The file size counts every byte, including one 32-byte header per range. Coverage counts only the bytes of expected RAM that are in the file, divided by all expected RAM. So `incomplete.lime` is 8,256 bytes long and holds 8,256 − 2 × 32 = 8,192 bytes of RAM.
+## The ground truth
 
-This page checks the plugin against real acquisitions: one complete LiME capture of a 2 GiB virtual machine, one whose network transfer was dropped, and one cut at a range boundary. Every number the plugin prints is compared with a number worked out by hand from the `/proc/iomem` saved at capture time and the position of the cut.
+`/proc/iomem` (as root, `iomem-complete.txt`) lists three System RAM ranges, 2,146,937,856 bytes in total:
 
-All output quoted here is in `validation/real-run.txt`, copied from the terminal without editing.
+| Range | Start | End (inclusive) | Bytes |
+|---|---|---|---|
+| 1 | 0x1000 | 0x9fbff | 650,240 |
+| 2 | 0x100000 | 0x3ffdbfff | 1,072,545,792 |
+| 3 | 0x100000000 | 0x13fffffff | 1,073,741,824 |
 
-## The captures
+A LiME file stores a 32-byte header before each range's payload, so a complete capture is
+2,146,937,856 + 3 × 32 = 2,146,937,952 bytes, with range 2's payload at file offset 650,304 and
+range 3's header at 1,073,196,096.
 
-| File | How it was made | Bytes | SHA-256 |
-|---|---|---:|---|
-| `real-complete.lime` | `insmod lime.ko "path=tcp:4444 format=lime digest=sha256 timeout=0"`, the receiver read the stream to the end | 2,146,937,952 | `7411a348a971b50b75bea8c0a329c021e3e5f5288b06de2c75840274b0e2b68d` |
-| `real-interrupted.lime` | Same boot, same `insmod`. The receiver closed the socket after 700 MiB, as a dropped transfer does | 734,003,200 | `e3e3e0b3c6062ecd371b1cd57961bd19d440e267607bd8d323575060ac40b6d8` |
-| `real-boundary-cut.lime` | Derived: `real-complete.lime` cut at the end of the second range's payload. A well-formed LiME file | 1,073,196,096 | `89705a0ba96e78836c547f00185f20d6fabfddb4840d6d398351e82f4affbe98` |
-| `real-timeout-padded.lime` | An earlier boot, LiME's default `timeout=1000`, written to a slow disk (see "A limit" below) | 2,146,937,952 | `5ac2a8e8ad57a4c42698c6727be050b748c083b9523633635d25c756b88bfa3e` |
+## Results
 
-- Machine: a throwaway Ubuntu 24.04 guest under QEMU/KVM, kernel `6.8.0-147-generic`, started with `-machine q35,max-ram-below-4g=1G -m 2G`. That places 1 GiB of RAM below 4 GiB and 1 GiB above it, so a cut can fall between two ranges. Nothing personal is in the guest.
-- LiME: [504ensicsLabs/LiME](https://github.com/504ensicsLabs/LiME) commit `7511bffe`, built in the guest.
-- Download: <https://github.com/Class-now/lime-coverage/releases/tag/images-2026-12>. The release holds the four images as `.xz`, `SHA256SUMS`, the `/proc/iomem` saved before each capture, the `linux.iomem` output for the complete image in three renderers, the digests LiME sent, and `MANIFEST.md`, which records how and when each file was made.
+| Capture | What happened | Expected by hand | LiME Coverage | Output |
+|---|---|---|---|---|
+| `real-complete.lime` | LiME ran to the end | all 3 ranges present, 2,146,937,856 bytes | `complete`, 2,146,937,856 of 2,146,937,856, 100.00%; LiME digest matches | [complete.txt](evidence/validation/complete.txt) |
+| `real-interrupted.lime` | the receiver closed the TCP stream at 734,003,200 bytes | range 1 whole; range 2 has 734,003,200 − 650,304 = 733,352,896 bytes, so 1,072,545,792 − 733,352,896 = 339,192,896 bytes from 0x100000 + 733,352,896 = 0x2bc613c0 are missing; range 3 never declared (1,073,741,824). Present: 734,003,200 − 64 = 734,003,136 bytes = 34.18% | `incomplete`, 734,003,136 of 2,146,937,856, 34.18%; `beyond-eof` 0x2bc613c0-0x3ffdbfff 339,192,896; `not-declared` 0x100000000-0x13fffffff 1,073,741,824; LiME digest does not match | [interrupted.txt](evidence/validation/interrupted.txt), [JSON](evidence/validation/interrupted-json.txt) |
+| `real-boundary-cut.lime` | the complete file cut after range 2's payload: a valid LiME file with two headers | 650,240 + 1,072,545,792 = 1,073,196,032 present (49.98%); range 3 (1,073,741,824) missing and **no header says so** | with the plan: `incomplete`, 49.98%, `not-declared` 0x100000000-0x13fffffff. Without a plan: `unknown`, 100.00% of the *declared* bytes - which is exactly why the plan matters | [boundary-cut.txt](evidence/validation/boundary-cut.txt), [no plan](evidence/validation/boundary-cut-noplan.txt) |
+| `real-timeout-padded.lime` | LiME's default `timeout=1000`; reading was slow, LiME gave up on ranges 2 and 3 and wrote zeros for the rest | structurally complete (same size, valid headers, digest matches because LiME itself sent the zeros); content: zero tails | `complete`, 100.00% of the structure; `--zero-tail`: 989,097,984 zero bytes from 0x5095000 and 619,585,536 from 0x11b11e000; digest matches | [timeout-padded.txt](evidence/validation/timeout-padded.txt) |
+| `real.elf` | QEMU `dump-guest-memory` of the same VM (the first boot; plan `iomem-avml.txt`, the same three ranges) | ELF64 core with 5 PT_LOAD segments (physical 0x0, 0xc0000, 0xfd000000, 0xfffc0000, 0x100000000) that hold every byte of the three RAM ranges plus non-RAM areas QEMU also dumps. Present: 2,146,937,856 of 2,146,937,856 | `complete`, 2,146,937,856 of 2,146,937,856, 100.00%; the non-RAM areas show as 6 `unplanned` rows and are not counted | [elf.txt](evidence/validation/elf.txt) |
+| `real-elf-cut.elf` | `head -c 1200000000 real.elf` (plan `iomem-avml.txt`) | the last PT_LOAD (physical 0x100000000, file offset 0x41020870 = 1,090,652,272) keeps 1,200,000,000 − 1,090,652,272 = 109,347,728 bytes; 1,073,741,824 − 109,347,728 = 964,394,096 bytes from 0x100000000 + 109,347,728 = 0x106848390 are missing; present 650,240 + 1,072,545,792 + 109,347,728 = 1,182,543,760 = 55.08% | `incomplete`, 1,182,543,760 of 2,146,937,856, 55.08%; `beyond-eof` 0x106848390-0x13fffffff 964,394,096 | [elf-cut.txt](evidence/validation/elf-cut.txt) |
+| `real.avml` | AVML 0.21.0 `avml acquire`, uncompressed (LiME v1 layout, one header per block of at most 16 MiB; plan `iomem-avml.txt`) | the file is 2,047,471,456 bytes with 123 headers: 2,047,471,456 − 123 × 32 = 2,047,467,520 payload bytes = 95.36% of the plan, so 2,146,937,856 − 2,047,467,520 = 99,470,336 planned bytes have no header. AVML reads a range in 16 MiB blocks and writes no header for a block that is all zero (`copy_if_nonzero` in AVML's [`src/image.rs`](https://github.com/microsoft/avml/blob/v0.21.0/src/image.rs)), so the gaps must be block-aligned inside a range: 0x32100000-0x340fffff (2 blocks, 33,554,432) and 0x3c100000-0x3ffdbfff (the last 4 blocks of range 2: three full ones and the final 15,581,184-byte one, 65,912,832), together 99,467,264; the remaining 3,072 bytes are range 1's last partial page, 0x9f000-0x9fbff | `incomplete`, 2,047,467,520 of 2,146,937,856, 95.36%; `not-declared` 99,470,336, of which 99,467,264 are labelled as aligned 16 MiB gaps followed by later data (the two ranges at the left) and 3,072 are 0x9f000-0x9fbff | [avml.txt](evidence/validation/avml.txt) |
 
-## The expected numbers, by hand
+The kernel's own view (`limecoverage.KernelCoverage`, needs the symbols listed in MANIFEST.md):
 
-`/proc/iomem`, saved as root just before the capture (`iomem-complete.txt`), has three top-level `System RAM` lines. Lengths are `end + 1 - start`:
+| Capture | Expected | LiME Coverage | Output |
+|---|---|---|---|
+| `real-complete.lime` | the resource tree in the image lists the same three System RAM ranges as `/proc/iomem` | plan recovered from 40 resources; `complete`, 100.00% | [kernel-complete.txt](evidence/validation/kernel-complete.txt) |
+| `real-interrupted.lime` | the kernel allocated its `struct resource` entries at the top of RAM (memblock allocates top-down), which this capture lacks | no System RAM could be read; one `missing-kernel-data` row: the entry at physical 0x13ffce880 is `not-declared`, so the image is shown to be missing memory the kernel was using - without any record from the acquisition | [kernel-interrupted.txt](evidence/validation/kernel-interrupted.txt) |
 
-| Range | `/proc/iomem` line | Bytes |
-|---|---|---:|
-| 1 | `00001000-0009fbff` | 650,240 |
-| 2 | `00100000-3ffdbfff` | 1,072,545,792 |
-| 3 | `100000000-13fffffff` | 1,073,741,824 |
-| | Total | 2,146,937,856 |
+The converter (`limecoverage.Plan` and `tools/iomem2plan.py`) turns `/proc/iomem` and all three
+renderings of `linux.iomem` (quick text, CSV, JSON) saved from the same image into the same three
+ranges ([plan-from-iomem.txt](evidence/validation/plan-from-iomem.txt),
+[plan-from-linux-iomem.txt](evidence/validation/plan-from-linux-iomem.txt), and the test
+`test_iomem.LinuxIomemOutput.test_real_outputs_saved_from_the_vm_image`).
 
-A LiME file is a 32-byte header followed by the payload, once per range. From that:
+## What other tools said about the same files
 
-- **Complete.** 2,146,937,856 + 3 × 32 = 2,146,937,952 bytes, the size of `real-complete.lime`. Nothing is missing.
-- **Interrupted at 700 MiB = 734,003,200 bytes.** Header 1, payload 1 and header 2 take 32 + 650,240 + 32 = 650,304 bytes. The remaining 734,003,200 − 650,304 = 733,352,896 bytes belong to range 2, so range 2 ends in the file at physical `0x100000 + 733,352,896 = 0x2bc613c0`. Missing from range 2: 1,072,545,792 − 733,352,896 = 339,192,896 bytes. Range 3 was never announced: 1,073,741,824 bytes. Present: 650,240 + 733,352,896 = 734,003,136 of 2,146,937,856 bytes, 34.18% rounded down.
-- **Boundary cut.** 32 + 650,240 + 32 + 1,072,545,792 = 1,073,196,096 bytes, the size of `real-boundary-cut.lime`. Ranges 1 and 2 are whole, range 3 has no header: 1,073,741,824 bytes missing. Present: 1,073,196,032 of 2,146,937,856 bytes, 49.98% rounded down.
+Saved in [`evidence/prior-art/`](evidence/prior-art/) and [`evidence/case-study/`](evidence/case-study/):
 
-## What the plugin reports
+- `banners.Banners` finds the kernel banner in each of the three LiME files it was run on (complete, interrupted, boundary-cut), so it gives no hint that anything is missing.
+- On `real-interrupted.lime` and `real-boundary-cut.lime`, `linux.pslist` and `linux.lsmod` print their column headers and **no rows**, with exit code 0; on `real-complete.lime` they list 124 processes and 52 modules. The task and module lists live in the missing gigabyte ([case study](docs/CASE-STUDY.md)). An analyst would see an empty system, not an incomplete image.
+- `layerwriter.LayerWriter` on `real-interrupted.lime` stops with exit code 1 and "Volatility was unable to read a requested page: 0x2bc00000 in layer base_layer", leaving a 734,003,200-byte partial output - it reports the first unreadable offset, not how much is missing or that range 3 was never declared.
+- LiME's own digest tells `real-interrupted.lime` apart (mismatch) but says nothing about where or how much, and it **matches** `real-timeout-padded.lime`, whose 1.6 GB of zeros LiME wrote itself.
 
-```sh
-vol --offline --quiet -p plugins -f real/real-complete.lime limecoverage.LimeCoverage --iomem real/iomem-complete.txt
-vol --offline --quiet -p plugins -f real/real-interrupted.lime limecoverage.LimeCoverage --iomem real/iomem-complete.txt
-vol --offline --quiet -p plugins -f real/real-boundary-cut.lime limecoverage.LimeCoverage --iomem real/iomem-complete.txt
-```
+## The files and their SHA-256
 
-| Image | `coverage` | `beyond_eof` | `not_declared` | Rows | Hand arithmetic |
-|---|---:|---:|---:|---|---|
-| `real-complete.lime` | 100.00% | 0 | 0 | three `file-backed` rows, the three `/proc/iomem` ranges exactly | matches |
-| `real-interrupted.lime` | 34.18% | 339,192,896 | 1,073,741,824 | `file-backed` to `0x2bc613c0`, `beyond-eof` `0x2bc613c0–0x3ffdc000`, `not-declared` `0x100000000–0x140000000` | matches |
-| `real-boundary-cut.lime` | 49.98% | 0 | 1,073,741,824 | two `file-backed` rows, `not-declared` `0x100000000–0x140000000` | matches |
+After step 1 of "Reproduce" the folder `data/` holds these files (`SHA256SUMS` in the release has the same
+values, plus those of the `.xz` downloads):
 
-The interrupted capture, as printed:
+| File | Bytes | SHA-256 | Plan to give with `--iomem` |
+|---|---|---|---|
+| `real-complete.lime` | 2,146,937,952 | `7411a348a971b50b75bea8c0a329c021e3e5f5288b06de2c75840274b0e2b68d` | `iomem-complete.txt` |
+| `real-interrupted.lime` | 734,003,200 | `e3e3e0b3c6062ecd371b1cd57961bd19d440e267607bd8d323575060ac40b6d8` | `iomem-complete.txt` |
+| `real-boundary-cut.lime` | 1,073,196,096 | `89705a0ba96e78836c547f00185f20d6fabfddb4840d6d398351e82f4affbe98` | `iomem-complete.txt` |
+| `real-timeout-padded.lime` | 2,146,937,952 | `5ac2a8e8ad57a4c42698c6727be050b748c083b9523633635d25c756b88bfa3e` | `iomem-timeout-padded.txt` |
+| `real.avml` | 2,047,471,456 | `e06f0e22772a59d687664fb44b5b1418fca8c1cabfad26dd3ed329cb5aa94e57` | `iomem-avml.txt` |
+| `real.elf` | 2,164,394,107 | `928e7114af024e366d7cc84d033804a90bbe25f9258b6fe939c93ada3894b217` | `iomem-avml.txt` |
+| `real-elf-cut.elf` (made in step 1 with `head -c`) | 1,200,000,000 | `30f07b340b5b0de64e68cf71a9c41b4ebc1e8b0e42b986ca6bdee50a70989842` | `iomem-avml.txt` |
+| `iomem-complete.txt` (second boot) | 1,372 | `13b58ae30dca1ff97a7b7d8b92a6c05a41dcee90225afa43b193fe10ca4f97b4` | |
+| `iomem-avml.txt`, `iomem-timeout-padded.txt` (first boot, identical) | 1,372 | `2b7cd37533f48c33499b817f3f93ab7362dbaa9264dcd9031927b1c021b76154` | |
 
-```
-Status	PhysicalStart	PhysicalEndExclusive	Bytes	Plan	Detail
+Both boots list the same three System RAM ranges, so the hand-worked numbers above use one table.
 
-image	N/A	N/A	734003200	provided	file_backed=734003136, beyond_eof=339192896, expected=2146937856, expected_backed=734003136, not_declared=1073741824, outside_plan_backed=0, coverage=34.18%
-file-backed	0x1000	0x9fc00	650240	expected	
-file-backed	0x100000	0x2bc613c0	733352896	expected	
-beyond-eof	0x2bc613c0	0x3ffdc000	339192896	expected	
-not-declared	0x100000000	0x140000000	1073741824	expected	
-```
+## Reproduce
 
-`--image real/real-interrupted.lime` prints the same rows as `-f`, and `-r json` gives them with integer addresses (both in `validation/real-run.txt`).
-
-### Without the acquisition record
-
-Run without `--iomem`, the interrupted capture still shows its 339,192,896 `beyond-eof` bytes, because the header declares them. The boundary-cut capture shows two `file-backed` rows and nothing else: the file is internally consistent, and only the saved `/proc/iomem` reveals the missing gigabyte. This is the case for saving `/proc/iomem` with every acquisition.
-
-## What Volatility says about the same files
-
-`vol -f IMAGE layerwriter --list` on Volatility 3 2.28.2:
-
-| Image | Result |
-|---|---|
-| `real-complete.lime` | `primary` is a `LimeLayer`, exit code 0 |
-| `real-interrupted.lime` | `primary` is a `LimeLayer`, exit code 0, no warning |
-| `real-boundary-cut.lime` | `primary` is a `LimeLayer`, exit code 0, no warning |
-| `real-complete.lime` cut 20 bytes into the third header | `primary` is a plain `FileLayer`, exit code 0, no warning: the LiME stacker declines the file and Volatility treats it as a raw image |
-
-Nothing tells the analyst that 1.4 GB or 1 GB of the machine's 2 GB is absent. Later plugins run against whatever is there.
-
-## A transfer that stops inside a header
+In a shell with `gh`, `xz`, `sha256sum` and `head` (Linux, macOS, or Git Bash on Windows), from the
+folder where the ZIP was unpacked, in a venv with `pip install -r requirements.txt`:
 
 ```sh
-head -c 1073196116 real/real-complete.lime > tmp/real-header-cut.lime
-vol --offline --quiet -p plugins -f tmp/real-header-cut.lime limecoverage.LimeCoverage --iomem real/iomem-complete.txt
+# 1. download the captures (1.8 GB of downloads, 11.5 GB unpacked), unpack, derive the cut ELF, and check all hashes
+gh release download images-2026-12 -R Class-now/lime-coverage -D data
+cd data && xz -d *.xz && { [ ! -f real.elf ] || head -c 1200000000 real.elf > real-elf-cut.elf; }; sha256sum -c SHA256SUMS --ignore-missing; cd ..
+# 2. the symbols (only for KernelCoverage and linux.* plugins)
+mkdir -p data/isf/linux && curl -L -o data/isf/linux/Ubuntu_6.8.0-147-generic_6.8.0-147.147_amd64.json.xz \
+  https://github.com/Abyss-W4tcher/volatility3-symbols/releases/download/isf-Ubuntu-amd64-6.8.0/Ubuntu_6.8.0-147-generic_6.8.0-147.147_amd64.json.xz
+# 3. every output above, or the same checks as unit tests
+bash evidence/validation/run.sh vol data
+LIMECOV_REAL_DIR=data python -m unittest discover -s tests -v
 ```
 
-The file ends 20 bytes into the third header: the magic, version and start address arrived, the end address did not. The plugin keeps the two ranges before the cut and adds one row:
+Step 3 writes one file per row of the tables above into `evidence/validation/` (compare with `git diff` or
+with the copies in the ZIP), and the test run must end with `OK` and no `skipped`: the three numbers for the
+AVML and ELF captures are asserted by `test_avml_zero_blocks_are_labelled` (95.36%), `test_elf` (100.00%) and
+`test_elf_cut` (55.08%) in `tests/test_cli.py`. On the test machine (images on an SSD)
+`limecoverage.Coverage` took 3.3-3.9 s on the complete and the interrupted capture (9.8 s the very first time,
+while Volatility built its cache), about 5 s with `--digest`,
+and `limecoverage.KernelCoverage` 14-17 s ([timing.txt](evidence/case-study/timing.txt)); `--zero-tail` reads
+the ends of the ranges and takes longer, and so does everything on a hard disk with nothing cached.
 
-```
-image	N/A	N/A	1073196116	provided	file_backed=1073196032, beyond_eof=0, expected=2146937856, expected_backed=1073196032, not_declared=1073741824, outside_plan_backed=0, coverage=49.98%, truncated_header=1
-file-backed	0x1000	0x9fc00	650240	expected	
-file-backed	0x100000	0x3ffdc000	1072545792	expected	
-not-declared	0x100000000	0x140000000	1073741824	expected	
-truncated-header	0x100000000	N/A	N/A	unknown	file ends 20 of 32 bytes into the header at file offset 0x3ff7ac40; start recovered
-```
+The four LiME files alone are 400 MB of downloads (`gh release download ... -p "real-*.lime.xz" -p "*.txt" -p "*.sha256" -p "linux-iomem.*" -p SHA256SUMS`);
+without `real.avml.xz` (381 MB) and `real.elf.xz` (1.0 GB) the AVML and ELF rows and their three tests are skipped.
+`gh` needs a GitHub login; without one, every file can be fetched with
+`curl -L -O https://github.com/Class-now/lime-coverage/releases/download/images-2026-12/<file name>`.
 
-File offset `0x3ff7ac40` is 1,073,196,096, the hand-computed end of the second payload.
-
-## The acquisition plan from four sources
-
-`samples/iomem_to_csv.py` was run on the saved `/proc/iomem` and on the output of `vol -f real-complete.lime linux.iomem` in the text, CSV and JSON renderers (the kernel's symbols came from the public ISF collection). All four give the same CSV, equal to the table above:
-
-```
-start,length
-0x1000,650240
-0x100000,1072545792
-0x100000000,1073741824
-```
-
-So an image that arrives without an acquisition record can still be checked, once symbols exist, against the resource tree inside it.
-
-The real `linux.iomem` output corrected the converter. Version 1.1.0 looked for `System RAM` at the top level of that output. Volatility prints the kernel's root resource (`PCI mem`) first and the `/proc/iomem` top level one step below it, so 1.1.0 found no range in real output. Version 1.1.1 takes the outermost level at which `System RAM` appears, and the tests now use the real shape and the real files.
-
-## A limit: zeros that LiME itself wrote
-
-`real-timeout-padded.lime` has the full size, valid headers, and a SHA-256 equal to the digest LiME sent. The plugin reports 100.00%. Yet 1,608,683,520 bytes at the ends of ranges 2 and 3 are zeros: with its default `timeout=1000`, LiME gives up on a range when one page takes longer than a second to write and fills the rest with zeros.
-
-This is outside what a coverage check of headers and file length can see, and the README says so under "Limits". Two practical notes for the acquisition side: pass `timeout=0` to LiME, as the complete capture above did, and treat a long run of zeros at the end of a range as a reason to look at the acquisition log.
-
-## Run it yourself
-
-```sh
-mkdir real && cd real
-# download the release assets listed above, then:
-xz -d real-complete.lime.xz real-interrupted.lime.xz real-boundary-cut.lime.xz
-sha256sum real-*.lime          # compare with the table at the top
-cd ..
-python samples/iomem_to_csv.py real/iomem-complete.txt
-vol --offline --quiet -p plugins -f real/real-interrupted.lime limecoverage.LimeCoverage --iomem real/iomem-complete.txt
-LIMECOVERAGE_REAL_DIR=real python -m unittest discover tests -v
-```
-
-With `LIMECOVERAGE_REAL_DIR` set, the 7 real-image tests run instead of being skipped. They assert the exact rows and byte counts derived above, the `-f` and `--image` paths on the interrupted capture, the header cut, and the four plan sources. The saved run shows 30 tests, all passing, none skipped.
+The compressed AVML capture of the same boot is not in the release: Volatility needs the snappy library to
+open it and LiME Coverage reports it as `error` ([avml-snappy.txt](evidence/validation/avml-snappy.txt)).

@@ -1,0 +1,260 @@
+
+[
+  {
+    "End": 281474976710655,
+    "Name": "PCI mem",
+    "Start": 0,
+    "__children": [
+      {
+        "End": 4095,
+        "Name": "Reserved",
+        "Start": 0,
+        "__children": []
+      },
+      {
+        "End": 654335,
+        "Name": "System RAM",
+        "Start": 4096,
+        "__children": []
+      },
+      {
+        "End": 655359,
+        "Name": "Reserved",
+        "Start": 654336,
+        "__children": []
+      },
+      {
+        "End": 786431,
+        "Name": "PCI Bus 0000:00",
+        "Start": 655360,
+        "__children": []
+      },
+      {
+        "End": 825855,
+        "Name": "Video ROM",
+        "Start": 786432,
+        "__children": []
+      },
+      {
+        "End": 830975,
+        "Name": "Adapter ROM",
+        "Start": 827392,
+        "__children": []
+      },
+      {
+        "End": 840703,
+        "Name": "Adapter ROM",
+        "Start": 831488,
+        "__children": []
+      },
+      {
+        "End": 1048575,
+        "Name": "Reserved",
+        "Start": 983040,
+        "__children": [
+          {
+            "End": 1048575,
+            "Name": "System ROM",
+            "Start": 983040,
+            "__children": []
+          }
+        ]
+      },
+      {
+        "End": 1073594367,
+        "Name": "System RAM",
+        "Start": 1048576,
+        "__children": [
+          {
+            "End": 673185791,
+            "Name": "Kernel code",
+            "Start": 650117120,
+            "__children": []
+          },
+          {
+            "End": 687972351,
+            "Name": "Kernel rodata",
+            "Start": 673185792,
+            "__children": []
+          },
+          {
+            "End": 694511487,
+            "Name": "Kernel data",
+            "Start": 689963008,
+            "__children": []
+          },
+          {
+            "End": 704643071,
+            "Name": "Kernel bss",
+            "Start": 699756544,
+            "__children": []
+          }
+        ]
+      },
+      {
+        "End": 1073741823,
+        "Name": "Reserved",
+        "Start": 1073594368,
+        "__children": []
+      },
+      {
+        "End": 2952790015,
+        "Name": "PCI Bus 0000:00",
+        "Start": 1073741824,
+        "__children": []
+      },
+      {
+        "End": 3221225471,
+        "Name": "PCI ECAM 0000 [bus 00-ff]",
+        "Start": 2952790016,
+        "__children": [
+          {
+            "End": 3221225471,
+            "Name": "Reserved",
+            "Start": 2952790016,
+            "__children": [
+              {
+                "End": 3221225471,
+                "Name": "pnp 00:05",
+                "Start": 2952790016,
+                "__children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "End": 4273995775,
+        "Name": "PCI Bus 0000:00",
+        "Start": 3221225472,
+        "__children": [
+          {
+            "End": 4261412863,
+            "Name": "0000:00:01.0",
+            "Start": 4244635648,
+            "__children": []
+          },
+          {
+            "End": 4273471487,
+            "Name": "0000:00:02.0",
+            "Start": 4272947200,
+            "__children": []
+          },
+          {
+            "End": 4273541119,
+            "Name": "0000:00:01.0",
+            "Start": 4273537024,
+            "__children": []
+          },
+          {
+            "End": 4273545215,
+            "Name": "0000:00:02.0",
+            "Start": 4273541120,
+            "__children": []
+          },
+          {
+            "End": 4273549311,
+            "Name": "0000:00:03.0",
+            "Start": 4273545216,
+            "__children": []
+          },
+          {
+            "End": 4273553407,
+            "Name": "0000:00:1f.2",
+            "Start": 4273549312,
+            "__children": [
+              {
+                "End": 4273553407,
+                "Name": "ahci",
+                "Start": 4273549312,
+                "__children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "End": 4273996799,
+        "Name": "IOAPIC 0",
+        "Start": 4273995776,
+        "__children": []
+      },
+      {
+        "End": 4275045375,
+        "Name": "HPET 0",
+        "Start": 4275044352,
+        "__children": [
+          {
+            "End": 4275045375,
+            "Name": "PNP0103:00",
+            "Start": 4275044352,
+            "__children": []
+          }
+        ]
+      },
+      {
+        "End": 4275175423,
+        "Name": "Reserved",
+        "Start": 4275159040,
+        "__children": []
+      },
+      {
+        "End": 4278190079,
+        "Name": "Reserved",
+        "Start": 4278173696,
+        "__children": []
+      },
+      {
+        "End": 4294967295,
+        "Name": "Reserved",
+        "Start": 4294705152,
+        "__children": []
+      },
+      {
+        "End": 5368709119,
+        "Name": "System RAM",
+        "Start": 4294967296,
+        "__children": []
+      },
+      {
+        "End": 1099511627775,
+        "Name": "Reserved",
+        "Start": 1086626725888,
+        "__children": []
+      },
+      {
+        "End": 61607010893823,
+        "Name": "PCI Bus 0000:00",
+        "Start": 61572651155456,
+        "__children": [
+          {
+            "End": 61572651171839,
+            "Name": "0000:00:02.0",
+            "Start": 61572651155456,
+            "__children": [
+              {
+                "End": 61572651171839,
+                "Name": "virtio-pci-modern",
+                "Start": 61572651155456,
+                "__children": []
+              }
+            ]
+          },
+          {
+            "End": 61572651188223,
+            "Name": "0000:00:03.0",
+            "Start": 61572651171840,
+            "__children": [
+              {
+                "End": 61572651188223,
+                "Name": "virtio-pci-modern",
+                "Start": 61572651171840,
+                "__children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

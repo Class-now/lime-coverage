@@ -1,0 +1,8 @@
+linux/Ubuntu_6.8.0-147-generic_6.8.0-147.147_amd64.json.xz
+Source: https://github.com/Abyss-W4tcher/volatility3-symbols/releases/download/isf-Ubuntu-amd64-6.8.0/Ubuntu_6.8.0-147-generic_6.8.0-147.147_amd64.json.xz
+Index:  https://github.com/Abyss-W4tcher/volatility3-symbols/raw/master/banners/banners_plain.json
+Banner: Linux version 6.8.0-147-generic (buildd@lcy02-amd64-081) (x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #147-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep 24 11:33:16 UTC 2026 (Ubuntu 6.8.0-147.147-generic 6.8.12)
+Producer: dwarf2json 0.9.0 (ISF format 6.2.0)
+SHA-256: 3b12e65300e15676117ce6c1f10909f4babaff37cf4f7e3718abf1fdedd94c9a
+Size: 2963048 bytes
+Verified: 2026-12-11, re-downloaded and byte-identical to the file in place.

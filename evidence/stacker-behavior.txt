@@ -1,0 +1,144 @@
+# R-1 stacker behaviour
+# Volatility 3 Framework 2.28.2 ; python 3.13.15
+# date 2026-12-11T06:16:20+09:00
+
+## cut-first-header.lime (12 bytes)
+$ vol -vvv -q -f cut-first-header.lime layerprobe.LayerProbe
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.automagic.construct_layers: Failed on requirement: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.automagic.construct_layers: Failed on requirement: plugins.LayerProbe
+INFO     volatility3.framework.automagic: Running automagic: LayerStacker
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DEBUG    volatility3.framework.automagic.stacker: Stacked layers: ['FileLayer']
+INFO     volatility3.framework.automagic: Running automagic: WinSwapLayers
+DEBUG    volatility3.cli: Successfully constructed layerprobe.LayerProbe (0, 0, 0)
+Layer	LayerClass	MaxAddr
+primary	volatility3.framework.layers.physical.FileLayer	0xb
+exit=0
+
+## cut-header.lime (8244 bytes)
+$ vol -vvv -q -f cut-header.lime layerprobe.LayerProbe
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.automagic.construct_layers: Failed on requirement: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.automagic.construct_layers: Failed on requirement: plugins.LayerProbe
+INFO     volatility3.framework.automagic: Running automagic: LayerStacker
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DEBUG    volatility3.framework.automagic.stacker: Stacked layers: ['FileLayer']
+INFO     volatility3.framework.automagic: Running automagic: WinSwapLayers
+DEBUG    volatility3.cli: Successfully constructed layerprobe.LayerProbe (0, 0, 0)
+Layer	LayerClass	MaxAddr
+primary	volatility3.framework.layers.physical.FileLayer	0x2033
+exit=0
+
+## cut-payload.lime (10304 bytes)
+$ vol -vvv -q -f cut-payload.lime layerprobe.LayerProbe
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.automagic.construct_layers: Failed on requirement: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.automagic.construct_layers: Failed on requirement: plugins.LayerProbe
+INFO     volatility3.framework.automagic: Running automagic: LayerStacker
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary.base_layer
+DEBUG    volatility3.framework.automagic.stacker: Stacked layers: ['LimeLayer', 'FileLayer']
+INFO     volatility3.framework.automagic: Running automagic: WinSwapLayers
+DEBUG    volatility3.cli: Successfully constructed layerprobe.LayerProbe (0, 0, 0)
+Layer	LayerClass	MaxAddr
+primary	volatility3.framework.layers.lime.LimeLayer	0x11fff
+* base_layer	volatility3.framework.layers.physical.FileLayer	0x283f
+exit=0
+
+## ok.lime (16448 bytes)
+$ vol -vvv -q -f ok.lime layerprobe.LayerProbe
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.automagic.construct_layers: Failed on requirement: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.automagic.construct_layers: Failed on requirement: plugins.LayerProbe
+INFO     volatility3.framework.automagic: Running automagic: LayerStacker
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary.base_layer
+DEBUG    volatility3.framework.automagic.stacker: Stacked layers: ['LimeLayer', 'FileLayer']
+INFO     volatility3.framework.automagic: Running automagic: WinSwapLayers
+DEBUG    volatility3.cli: Successfully constructed layerprobe.LayerProbe (0, 0, 0)
+Layer	LayerClass	MaxAddr
+primary	volatility3.framework.layers.lime.LimeLayer	0x11fff
+* base_layer	volatility3.framework.layers.physical.FileLayer	0x403f
+exit=0
+
+## trailing-junk.lime (16512 bytes)
+$ vol -vvv -q -f trailing-junk.lime layerprobe.LayerProbe
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.automagic.construct_layers: Failed on requirement: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.automagic.construct_layers: Failed on requirement: plugins.LayerProbe
+INFO     volatility3.framework.automagic: Running automagic: LayerStacker
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DEBUG    volatility3.framework.automagic.stacker: Stacked layers: ['FileLayer']
+INFO     volatility3.framework.automagic: Running automagic: WinSwapLayers
+DEBUG    volatility3.cli: Successfully constructed layerprobe.LayerProbe (0, 0, 0)
+Layer	LayerClass	MaxAddr
+primary	volatility3.framework.layers.physical.FileLayer	0x407f
+exit=0
+
+## real-interrupted.lime (734003200 bytes)
+$ vol -vvv -q -f real-interrupted.lime layerprobe.LayerProbe
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.automagic.construct_layers: Failed on requirement: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.automagic.construct_layers: Failed on requirement: plugins.LayerProbe
+INFO     volatility3.framework.automagic: Running automagic: LayerStacker
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary.base_layer
+DEBUG    volatility3.framework.automagic.stacker: Stacked layers: ['LimeLayer', 'FileLayer']
+INFO     volatility3.framework.automagic: Running automagic: WinSwapLayers
+DEBUG    volatility3.cli: Successfully constructed layerprobe.LayerProbe (0, 0, 0)
+Layer	LayerClass	MaxAddr
+primary	volatility3.framework.layers.lime.LimeLayer	0x3ffdbfff
+* base_layer	volatility3.framework.layers.physical.FileLayer	0x2bbfffff
+exit=0
+
+## real-boundary-cut.lime (1073196096 bytes)
+$ vol -vvv -q -f real-boundary-cut.lime layerprobe.LayerProbe
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.automagic.construct_layers: Failed on requirement: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.automagic.construct_layers: Failed on requirement: plugins.LayerProbe
+INFO     volatility3.framework.automagic: Running automagic: LayerStacker
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary
+DETAIL 1 volatility3.framework.configuration.requirements: IndexError - No configuration provided: plugins.LayerProbe.primary.base_layer
+DEBUG    volatility3.framework.automagic.stacker: Stacked layers: ['LimeLayer', 'FileLayer']
+INFO     volatility3.framework.automagic: Running automagic: WinSwapLayers
+DEBUG    volatility3.cli: Successfully constructed layerprobe.LayerProbe (0, 0, 0)
+Layer	LayerClass	MaxAddr
+primary	volatility3.framework.layers.lime.LimeLayer	0x3ffdbfff
+* base_layer	volatility3.framework.layers.physical.FileLayer	0x3ff7ac3f
+exit=0

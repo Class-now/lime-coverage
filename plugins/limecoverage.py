@@ -1,385 +1,492 @@
-"""Read-only coverage checks for uncompressed, little-endian LiME v1 images.
+# LiME Coverage 2.0.1 - check what a memory image is missing before you analyse it.
+# SPDX-License-Identifier: MIT
+# Donated under Volatility Foundation, Inc. Individual Contributor Licensing Agreement
+"""Volatility 3 plugins that measure how much of a memory capture actually made it into the file.
 
-Donated under Volatility Foundation, Inc. Individual Contributor Licensing Agreement.
+limecoverage.Coverage        compare the acquisition plan, the container's declared ranges and the
+                             bytes really present in the file (no symbols needed)
+limecoverage.Plan            build the acquisition plan from /proc/iomem or linux.iomem output
+limecoverage.KernelCoverage  recover the plan from the kernel inside the image (needs symbols)
 """
 
-import csv
 import logging
-import os
-import re
-import struct
-from collections import defaultdict
-from pathlib import Path
+from typing import Iterator, List, Optional, Sequence, Tuple
 
 from volatility3.framework import exceptions, interfaces, renderers
-from volatility3.framework.automagic import stacker
 from volatility3.framework.configuration import requirements
-from volatility3.framework.layers import lime, physical
+from volatility3.framework.layers import physical, resources, segmented
 from volatility3.framework.renderers import format_hints
 
+from volatility3.plugins.lcov import intervals, iomem, lenient
 
-HEADER = struct.Struct("<IIQQ8x")
-MAGIC_BYTES = struct.pack("<II", lime.LimeLayer.MAGIC, lime.LimeLayer.VERSION)
-ADDRESS_SPACE_END = 1 << 64
-IOMEM_LINE = re.compile(r"^(\s*)([0-9a-fA-F]+)-([0-9a-fA-F]+) : (.*)$")
-LOGGER = logging.getLogger(__name__)
+vollog = logging.getLogger(__name__)
 
+VERSION = (2, 0, 1)
 
-class TruncatedHeader:
-    """A LiME header that the file ends inside of."""
-
-    def __init__(self, file_offset, present, start=None, end=None):
-        self.file_offset = file_offset
-        self.present = present
-        self.start = start
-        self.end = end
-
-
-def scan_image(read, file_size):
-    """Return (ranges, truncated header or None) for a LiME v1 file.
-
-    ``read(offset, length)`` returns up to ``length`` bytes of the file. Each range
-    is (physical start, declared end, file-backed end), with exclusive ends.
-    """
-    if file_size == 0:
-        raise ValueError("The LiME image is empty.")
-    ranges = []
-    truncated = None
-    offset = 0
-    last_end = 0
-    while offset < file_size:
-        present = min(HEADER.size, file_size - offset)
-        header = read(offset, present)
-        if len(header) != present:
-            raise ValueError(f"Could not read the LiME header at file offset {offset:#x}.")
-        if present < HEADER.size:
-            if header[: len(MAGIC_BYTES)] != MAGIC_BYTES[:present]:
-                raise ValueError(f"Expected an uncompressed LiME v1 header at {offset:#x}.")
-            start = end = None
-            if present >= 16:
-                start = struct.unpack_from("<Q", header, 8)[0]
-            if present >= 24:
-                end = struct.unpack_from("<Q", header, 16)[0] + 1
-                if start < last_end or end <= start:
-                    raise ValueError(
-                        f"Overlapping, unordered or inverted LiME range at {offset:#x}."
-                    )
-                ranges.append((start, end, start))
-            truncated = TruncatedHeader(offset, present, start, end)
-            break
-        magic, version, start, end_inclusive = HEADER.unpack(header)
-        if magic != lime.LimeLayer.MAGIC or version != lime.LimeLayer.VERSION:
-            raise ValueError(f"Expected an uncompressed LiME v1 header at {offset:#x}.")
-        if start < last_end or end_inclusive < start:
-            raise ValueError(f"Overlapping, unordered or inverted LiME range at {offset:#x}.")
-        payload_offset = offset + HEADER.size
-        end = end_inclusive + 1
-        backed_end = min(end, start + file_size - payload_offset)
-        ranges.append((start, end, backed_end))
-        last_end = end
-        offset = payload_offset + end - start
-    return ranges, truncated
+_COLUMNS = [
+    ("Kind", str),
+    ("State", str),
+    ("Start", format_hints.Hex),
+    ("End", format_hints.Hex),
+    ("Length", int),
+    ("FileOffset", format_hints.Hex),
+    ("Plan", str),
+    ("Rate", str),
+    ("Detail", str),
+]
 
 
-def image_ranges(stream, file_size):
-    """Yield (physical start, declared end, file-backed end) from an open file."""
-
-    def read(offset, length):
-        stream.seek(offset)
-        return stream.read(length)
-
-    ranges, truncated = scan_image(read, file_size)
-    if truncated is not None:
-        raise ValueError(f"Incomplete LiME header at file offset {truncated.file_offset:#x}.")
-    yield from ranges
+class CoverageError(exceptions.VolatilityException):
+    pass
 
 
-def expected_ranges(path):
-    """Read start,length CSV rows as the union of expected physical RAM ranges."""
-    with Path(path).open(encoding="utf-8-sig", newline="") as stream:
-        reader = csv.reader(stream, strict=True)
-        if next(reader, None) != ["start", "length"]:
-            raise ValueError("Expected range CSV must begin with start,length.")
-        for row in reader:
-            try:
-                start, length = (int(field, 0) for field in row)
-                if start < 0 or length <= 0 or start + length > ADDRESS_SPACE_END:
-                    raise ValueError()
-            except ValueError:
-                raise ValueError(
-                    f"Invalid physical address or length on CSV line {reader.line_num}."
-                ) from None
-            yield start, start + length
+def _na():
+    return renderers.NotApplicableValue()
 
 
-def iomem_ranges(path):
-    """Read the top-level System RAM ranges of a saved /proc/iomem as (start, end)."""
-    ranges = []
-    with Path(path).open(encoding="utf-8-sig") as stream:
-        for number, line in enumerate(stream, 1):
-            match = IOMEM_LINE.match(line.rstrip("\r\n"))
-            if not match:
-                if line.strip():
-                    raise ValueError(f"Line {number} of {path} is not /proc/iomem format.")
-                continue
-            indent, start, end, name = match.groups()
-            if indent or name.strip() != "System RAM":
-                continue
-            start, end = int(start, 16), int(end, 16)
-            if start == 0 and end == 0:
-                raise ValueError(
-                    f"Line {number} of {path} reads 00000000-00000000. Save /proc/iomem as root."
-                )
-            if end < start:
-                raise ValueError(f"Inverted range on line {number} of {path}.")
-            ranges.append((start, end + 1))
-    if not ranges:
-        raise ValueError(f"No top-level System RAM line in {path}.")
-    return ranges
+def _hex(value: Optional[int]):
+    return format_hints.Hex(value) if value is not None else _na()
 
 
-def compare_ranges(image, plan):
-    # Each event changes the number of active declared, backed and planned ranges.
-    events = defaultdict(lambda: [0, 0, 0])
-
-    def add_range(start, end, field):
-        if start < end:
-            events[start][field] += 1
-            events[end][field] -= 1
-
-    for start, end, backed_end in image:
-        add_range(start, end, 0)
-        add_range(start, backed_end, 1)
-    if plan is not None:
-        for start, end in plan:
-            add_range(start, end, 2)
-
-    rows = []
-    declared = backed = planned = 0
-    previous = 0
-    for address in sorted(events):
-        if previous < address and (declared or planned):
-            if backed:
-                status = "file-backed"
-            elif declared:
-                status = "beyond-eof"
-            else:
-                status = "not-declared"
-            expectation = "unknown"
-            if plan is not None:
-                expectation = "expected" if planned else "outside-plan"
-            if rows and rows[-1][1:] == (previous, status, expectation):
-                previous, _, _, _ = rows.pop()
-            rows.append((previous, address, status, expectation))
-        declared_change, backed_change, planned_change = events[address]
-        declared += declared_change
-        backed += backed_change
-        planned += planned_change
-        previous = address
-    return rows
+def _read_text(context: interfaces.context.ContextInterface, url: str) -> str:
+    with resources.ResourceAccessor().open(url) as f:
+        return f.read().decode("utf-8", errors="replace")
 
 
-def find_layers(context, layer_name):
-    """Walk down from layer_name to the first LiME layer and the file below the stack."""
-    pending = [layer_name]
+def layer_chain(context: interfaces.context.ContextInterface, layer_name: str) -> List[interfaces.layers.DataLayerInterface]:
+    """The layer and everything below it, following the first dependency (the memory, not swap)."""
+    chain = []
     seen = set()
-    lime_layer = file_layer = None
-    while pending:
-        name = pending.pop(0)
-        if name in seen:
-            continue
+    name = layer_name
+    while name and name not in seen:
         seen.add(name)
         layer = context.layers[name]
-        if lime_layer is None and isinstance(layer, lime.LimeLayer):
-            lime_layer = layer
-        if not layer.dependencies and file_layer is None:
-            file_layer = layer
-        pending.extend(layer.dependencies)
-    if lime_layer is not None:
-        file_layer = context.layers[lime_layer.dependencies[0]]
-    if file_layer is None:
-        raise ValueError(f"No file layer below {layer_name}.")
-    return lime_layer, file_layer
+        chain.append(layer)
+        deps = layer.dependencies
+        name = deps[0] if deps else None
+    return chain
 
 
-def layer_ranges(context, layer_name):
-    """Return (file size, ranges, truncated header) for the image Volatility opened."""
-    lime_layer, file_layer = find_layers(context, layer_name)
-    file_size = file_layer.maximum_address + 1
-    if lime_layer is None:
-        # The LiME stacker declines files whose headers fail to parse, such as a file
-        # that ends inside a header. Read the same file layer without reopening the path.
-        def read(offset, length):
-            return file_layer.read(offset, min(length, file_size - offset))
+class Container:
+    """What the container declares and how big the file is, found by walking down Volatility's layers."""
 
-        ranges, truncated = scan_image(read, file_size)
-        return file_size, ranges, truncated
-    ranges = []
-    first = lime_layer.minimum_address
-    for start, length, mapped_offset, _, _ in lime_layer.mapping(
-        first, lime_layer.maximum_address - first + 1, ignore_errors=True
-    ):
-        backed = max(0, min(length, file_size - mapped_offset))
-        ranges.append((start, start + length, start + backed))
-    return file_size, ranges, None
+    def __init__(self, fmt: str, file_size: int, segments, issues, layer_names: Sequence[str], file_layer=None):
+        self.file_layer = file_layer
+        self.format = fmt
+        self.file_size = file_size
+        self.segments = segments
+        self.issues = issues
+        self.layer_names = list(layer_names)
 
 
-class LimeCoverage(interfaces.plugins.PluginInterface):
-    """Check LiME image coverage against the file boundary and an optional RAM map."""
+def describe_container(context: interfaces.context.ContextInterface, layer_name: str) -> Container:
+    chain = layer_chain(context, layer_name)
+    names = [l.name for l in chain]
+    bottom = chain[-1]
+    if not isinstance(bottom, (physical.FileLayer, physical.BufferDataLayer)):
+        raise CoverageError(f"the lowest layer {bottom.name} is {type(bottom).__name__}, not a file")
+    file_size = bottom.maximum_address + 1
+    container = next((l for l in chain if isinstance(l, segmented.NonLinearlySegmentedLayer)), None)
+
+    if container is not None and isinstance(container, segmented.SegmentedLayer):
+        # LimeLayer (LiME v1 and AVML's uncompressed output) and Elf64Layer: payload is stored as-is,
+        # so a declared range maps byte-for-byte onto the file.
+        segments = []
+        lo, hi = container.minimum_address, container.maximum_address
+        for offset, length, mapped_offset, _mlen, _layer in container.mapping(lo, hi - lo + 1, ignore_errors=True):
+            segments.append(intervals.Segment(offset, length, mapped_offset))
+        issues = []
+        kind = type(container).__name__
+        if kind == "LimeLayer" and segments:
+            end_in_file = segments[-1].file_offset + segments[-1].length
+            if end_in_file < file_size:  # LimeLayer would normally refuse this, kept for completeness
+                issues.append(
+                    intervals.FileIssue(intervals.TRAILING_DATA, end_in_file, file_size - end_in_file, "bytes after the last segment")
+                )
+        fmt = {"LimeLayer": "LiME v1 (Volatility LimeLayer)", "Elf64Layer": "ELF64 core (Volatility Elf64Layer)"}.get(
+            kind, f"{kind} (Volatility)"
+        )
+        return Container(fmt, file_size, segments, issues, names, bottom)
+
+    if container is not None:
+        raise CoverageError(
+            f"{type(container).__name__} stores compressed payload; byte coverage of compressed AVML is not supported"
+        )
+
+    # Volatility stacked nothing: read the raw file ourselves.
+    head = bottom.read(0, min(4, file_size), pad=False) if file_size else b""
+    if head[:4] == lenient.LIME_MAGIC_BYTES[: len(head[:4])]:
+
+        def read(off: int, n: int) -> bytes:
+            n = min(n, file_size - off)
+            return bottom.read(off, n, pad=False) if n > 0 else b""
+
+        segments, issues = lenient.walk(read, file_size)
+        return Container(
+            "LiME v1 (lenient walk: Volatility's LimeLayer refused the file)", file_size, segments, issues, names, bottom
+        )
+    if head == b"AVML":
+        raise CoverageError("compressed AVML file, but Volatility could not stack it (is the snappy library installed?)")
+    if head == b"\x7fELF":
+        raise CoverageError("ELF file whose program headers Volatility could not read; it may be cut inside the headers")
+    raise CoverageError(
+        "not a LiME, AVML or ELF core file: a raw image has no headers, so there are no declared ranges to check"
+    )
+
+
+def _compare(container: Container, plan) -> Tuple[intervals.Report, int]:
+    report = intervals.compare(container.segments, container.file_size, plan, container.issues)
+    avml_gap = 0
+    if container.format.startswith("LiME v1") and intervals.looks_like_avml(container.segments):
+        avml_gap = intervals.annotate_avml_gaps(report, plan)
+    return report, avml_gap
+
+
+def _rows_for(
+    report: intervals.Report, container: Container, plan_source: str, avml_gap: int = 0
+) -> Iterator[Tuple[int, tuple]]:
+    if report.planned_bytes is not None:
+        detail = (
+            f"{report.numerator} of {report.denominator} planned bytes are in the file"
+            f"; beyond-eof {report.beyond_eof_bytes}; not-declared {report.not_declared_bytes}"
+        )
+    else:
+        detail = (
+            f"{report.numerator} of {report.denominator} declared bytes are in the file"
+            f"; beyond-eof {report.beyond_eof_bytes}; no plan given, so ranges the headers never declared cannot be seen"
+        )
+    if avml_gap:
+        detail += f"; {avml_gap} of the not-declared bytes are aligned 16 MiB gaps followed by later data, the pattern of AVML leaving out all-zero blocks"
+    if report.issues:
+        detail += "; " + "; ".join(f"{i.state} at file offset 0x{i.file_offset:x}" for i in report.issues)
+    detail += f"; container {container.format}; file {report.file_size} bytes; plan {plan_source}"
+    yield 0, ("summary", report.verdict, _na(), _na(), report.numerator, _na(), report.basis, report.rate, detail)
+    for r in report.rows:
+        yield 0, (
+            "range" if r.start is not None else "file",
+            r.state,
+            _hex(r.start),
+            _hex(r.end),
+            r.length,
+            _hex(r.file_offset),
+            r.plan,
+            _na(),
+            r.note or _na(),
+        )
+
+
+ZERO_TAIL_NOTE = 1 << 20  # tails this long are mentioned in the summary
+
+_DIGESTS = {32: "md5", 40: "sha1", 64: "sha256", 128: "sha512"}
+
+
+def check_digest(context, url: str, container: Container) -> Tuple[bool, str]:
+    """Compare the file with the hash LiME wrote for it (insmod ... digest=<algo>). Returns (match, detail)."""
+    import hashlib
+
+    text = _read_text(context, url).strip()
+    want = text.split()[0].lower() if text else ""
+    algo = _DIGESTS.get(len(want))
+    if algo is None or any(c not in "0123456789abcdef" for c in want):
+        raise CoverageError(f"--digest: expected one md5, sha1, sha256 or sha512 hex string, got {want[:20]!r}")
+    h = hashlib.new(algo)
+    layer, size, off = container.file_layer, container.file_size, 0
+    while off < size:
+        n = min(16 << 20, size - off)
+        h.update(layer.read(off, n, pad=False))
+        off += n
+    got = h.hexdigest()
+    if got == want:
+        return True, f"{algo} of the whole file matches LiME's digest {want}"
+    return False, f"{algo} of the file is {got}, LiME's digest says {want}: the file is not what LiME sent"
+
+
+def zero_tails(container: Container, page: int = 4096) -> List[Tuple[int, int, int]]:
+    """For each declared range, the all-zero run at its end: (first zero address, length, file offset).
+
+    LiME's timeout (default 1000 ms per page) stops reading a range that is too slow and writes
+    zeros for the rest of it ("Reading is too slow.  Skipping Range..."). The file stays full-size
+    and well formed, so only the content shows it. Reads backwards from the end of each payload
+    until the first non-zero byte (1 MiB at a time), so a normal image costs one read per range.
+    The run starts at the page boundary after the last non-zero byte.
+    """
+    chunk = 1 << 20  # a multiple of page
+    zero = bytes(chunk)
+    out = []
+    for seg in container.segments:
+        avail = max(0, min(seg.length, container.file_size - seg.file_offset))
+        last_nonzero = -1
+        end = avail
+        while end > 0:
+            start = (end - 1) // chunk * chunk
+            data = container.file_layer.read(seg.file_offset + start, end - start, pad=False)
+            if data != zero[: end - start]:
+                last_nonzero = start + len(data.rstrip(b"\0")) - 1
+                break
+            end = start
+        pos = min(avail, (last_nonzero // page + 1) * page) if last_nonzero >= 0 else 0
+        if pos < avail:
+            out.append((seg.start + pos, avail - pos, seg.file_offset + pos))
+    return out
+
+
+def _error_grid(message: str) -> renderers.TreeGrid:
+    """Report a refusal as the summary row (State "error") instead of Volatility's generic crash text."""
+    vollog.error(message)
+    row = ("summary", "error", _na(), _na(), 0, _na(), "-", _na(), message)
+    return renderers.TreeGrid(_COLUMNS, iter([(0, row)]))
+
+
+def _plan_from_config(context, config) -> Tuple[Optional[List[intervals.PlanRange]], str]:
+    sources = [k for k in ("plan", "iomem", "linux_iomem") if config.get(k)]
+    if len(sources) > 1:
+        raise CoverageError("give only one of --plan, --iomem, --linux-iomem")
+    if not sources:
+        return None, "none"
+    key = sources[0]
+    text = _read_text(context, config[key])
+    try:
+        if key == "plan":
+            entries = iomem.read_plan_csv(text)
+        else:
+            parsed = iomem.parse_proc_iomem(text) if key == "iomem" else iomem.parse_linux_iomem(text)
+            entries = iomem.select_ram(parsed, bool(config.get("top_level_only")))
+    except iomem.IomemError as e:
+        raise CoverageError(f"--{key.replace('_', '-')}: {e}")
+    return [intervals.PlanRange(e.start, e.end, e.name) for e in entries], f"--{key.replace('_', '-')}"
+
+
+class Coverage(interfaces.plugins.PluginInterface):
+    """Compares the acquisition plan, the container's declared ranges and the bytes present in the file."""
 
     _required_framework_version = (2, 0, 0)
-    _version = (1, 1, 2)
+    _version = VERSION
 
     @classmethod
-    def get_requirements(cls):
+    def get_requirements(cls) -> List[interfaces.configuration.RequirementInterface]:
         return [
             requirements.TranslationLayerRequirement(
-                name="primary",
-                description="Memory layer opened with -f (used when --image is absent)",
+                name="primary", description="Memory image given with -f", optional=False
+            ),
+            requirements.URIRequirement(
+                name="plan", description="Acquisition plan CSV (Start,End inclusive), e.g. from vol -r csv limecoverage.Plan", optional=True
+            ),
+            requirements.URIRequirement(
+                name="iomem", description="/proc/iomem saved as root on the acquired machine", optional=True
+            ),
+            requirements.URIRequirement(
+                name="linux_iomem", description="Saved output of vol linux.iomem (quick, pretty, csv or json)", optional=True
+            ),
+            requirements.BooleanRequirement(
+                name="zero_tail",
+                description="Also measure the all-zero run at the end of every range (LiME's timeout pads with zeros)",
+                default=False,
                 optional=True,
             ),
-            requirements.StringRequirement(
-                name="image",
-                description="Local uncompressed LiME v1 memory image (instead of -f)",
-                optional=True,
+            requirements.URIRequirement(
+                name="digest", description="Hash file LiME wrote with digest=<algo> (md5, sha1, sha256, sha512)", optional=True
             ),
-            requirements.StringRequirement(
-                name="expected", description="CSV of expected RAM ranges", optional=True
-            ),
-            requirements.StringRequirement(
-                name="iomem",
-                description="/proc/iomem saved as root at acquisition (instead of --expected)",
+            requirements.BooleanRequirement(
+                name="top_level_only",
+                description="With --iomem/--linux-iomem: plan only top-level 'System RAM' (LiME v1.11.0 and older)",
+                default=False,
                 optional=True,
             ),
         ]
 
-    def _load(self):
-        image = self.config.get("image")
-        if image:
-            image = Path(image)
-            if not image.is_file():
-                raise ValueError(f"Image is not a regular file: {image}")
-            with image.open("rb") as stream:
-                file_size = os.fstat(stream.fileno()).st_size
+    def run(self):
+        try:
+            container = describe_container(self.context, self.config["primary"])
+            plan, source = _plan_from_config(self.context, self.config)
+            digest = check_digest(self.context, self.config["digest"], container) if self.config.get("digest") else None
+        except CoverageError as e:
+            return _error_grid(str(e))
+        report, avml_gap = _compare(container, plan)
+        if digest is not None and not digest[0]:
+            report.verdict = intervals.INCOMPLETE
+        rows = list(_rows_for(report, container, source, avml_gap))
+        if self.config.get("zero_tail"):
+            tails = zero_tails(container)
+            big = [t for t in tails if t[1] >= ZERO_TAIL_NOTE]
+            if big:
+                first = rows[0][1]
+                rows[0] = (0, first[:8] + (
+                    first[8] + f"; {sum(t[1] for t in big)} bytes are all-zero range tails of 1 MiB or more"
+                    " (LiME's timeout writes zeros for the rest of a slow range; check the zero-tail rows)",))
+            for start, length, off in tails:
+                rows.append((0, ("content", "zero-tail", format_hints.Hex(start), format_hints.Hex(start + length - 1),
+                                 length, format_hints.Hex(off), "-", _na(),
+                                 "all bytes from here to the end of the range are zero")))
+        if digest is not None:
+            state = "digest-match" if digest[0] else "digest-mismatch"
+            rows.append((0, ("file", state, _na(), _na(), container.file_size, format_hints.Hex(0), "-", _na(), digest[1])))
+        return renderers.TreeGrid(_COLUMNS, iter(rows))
 
-                def read(offset, length):
-                    stream.seek(offset)
-                    return stream.read(length)
 
-                ranges, truncated = scan_image(read, file_size)
-            return file_size, ranges, truncated
-        if self.config.get("primary"):
-            return layer_ranges(self.context, self.config["primary"])
-        location = self.context.config.get("automagic.LayerStacker.single_location")
-        if location:
-            # The automagic skips optional layer requirements, so run the same stackers
-            # on the -f location here, as the LayerStacker documentation recommends.
-            context = self.context.clone()
-            config_path = interfaces.configuration.path_join(self.config_path, "stack", "file")
-            context.config[interfaces.configuration.path_join(config_path, "location")] = location
-            file_layer = physical.FileLayer(context, config_path, "LimeCoverageFile")
-            context.add_layer(file_layer)
-            stacked = stacker.LayerStacker.stack_layer(
-                context, file_layer.name
-            )
-            return layer_ranges(context, stacked[0] if stacked else file_layer.name)
-        raise ValueError("Pass the image with -f before the plugin name, or with --image.")
+class Plan(interfaces.plugins.PluginInterface):
+    """Builds the acquisition plan (the RAM ranges LiME should write) from /proc/iomem or linux.iomem output."""
 
-    def _plan(self):
-        expected, iomem = self.config.get("expected"), self.config.get("iomem")
-        if expected and iomem:
-            raise ValueError("Use either --expected or --iomem, not both.")
-        if expected:
-            return list(expected_ranges(expected))
-        if iomem:
-            return iomem_ranges(iomem)
-        return None
+    _required_framework_version = (2, 0, 0)
+    _version = VERSION
+
+    @classmethod
+    def get_requirements(cls) -> List[interfaces.configuration.RequirementInterface]:
+        return [
+            requirements.URIRequirement(name="iomem", description="/proc/iomem saved as root", optional=True),
+            requirements.URIRequirement(
+                name="linux_iomem", description="Saved output of vol linux.iomem (quick, pretty, csv or json)", optional=True
+            ),
+            requirements.BooleanRequirement(
+                name="top_level_only",
+                description="Only top-level 'System RAM' (LiME v1.11.0 and older)",
+                default=False,
+                optional=True,
+            ),
+        ]
+
+    def _generator(self, entries):
+        for e in entries:
+            yield 0, (format_hints.Hex(e.start), format_hints.Hex(e.end), e.end - e.start + 1, e.name)
 
     def run(self):
         try:
-            plan = self._plan()
-            file_size, ranges, truncated = self._load()
-            rows = compare_ranges(ranges, plan)
-        except (OSError, ValueError, csv.Error, exceptions.InvalidAddressException) as exc:
-            LOGGER.error("LiME Coverage: %s", exc)
-            raise exceptions.VolatilityException(f"LiME Coverage: {exc}") from exc
-
+            if not self.config.get("iomem") and not self.config.get("linux_iomem"):
+                raise CoverageError("give --iomem FILE or --linux-iomem FILE")
+            if self.config.get("plan"):
+                raise CoverageError("Plan reads --iomem or --linux-iomem, not --plan")
+            plan, _source = _plan_from_config(self.context, self.config)
+        except CoverageError as e:
+            vollog.error(f"limecoverage.Plan: {e}")
+            plan = []
+        entries = [iomem.Entry(0, p.start, p.end, p.name) for p in plan]
         return renderers.TreeGrid(
-            [
-                ("Status", str),
-                ("PhysicalStart", format_hints.Hex),
-                ("PhysicalEndExclusive", format_hints.Hex),
-                ("Bytes", int),
-                ("Plan", str),
-                ("Detail", str),
-            ],
-            self._results(file_size, rows, plan is not None, truncated),
+            [("Start", format_hints.Hex), ("End", format_hints.Hex), ("Length", int), ("Name", str)],
+            self._generator(entries),
         )
 
-    @staticmethod
-    def _results(file_size, rows, has_plan, truncated=None):
-        totals = defaultdict(int)
-        expected = expected_backed = outside_backed = 0
-        for start, end, status, expectation in rows:
-            length = end - start
-            totals[status] += length
-            if expectation == "expected":
-                expected += length
-                if status == "file-backed":
-                    expected_backed += length
-            elif expectation == "outside-plan" and status == "file-backed":
-                outside_backed += length
 
-        detail = (
-            f"file_backed={totals['file-backed']}, beyond_eof={totals['beyond-eof']}"
-        )
-        if has_plan:
-            coverage = "n/a"
-            if expected:
-                basis_points = 10000 * expected_backed // expected
-                coverage = f"{basis_points // 100}.{basis_points % 100:02d}%"
-                if expected_backed and not basis_points:
-                    coverage = "<0.01%"
-            detail += (
-                f", expected={expected}, expected_backed={expected_backed}, "
-                f"not_declared={totals['not-declared']}, outside_plan_backed={outside_backed}, "
-                f"coverage={coverage}"
+class KernelCoverage(interfaces.plugins.PluginInterface):
+    """Recovers the acquisition plan from the kernel's resource tree inside the image, then runs Coverage.
+
+    Experimental: the resource tree is read from the image itself, so if the pages that hold it
+    are missing the recovered plan is partial; the summary says how many resources could be read.
+    """
+
+    _required_framework_version = (2, 0, 0)
+    _version = VERSION
+
+    @classmethod
+    def get_requirements(cls) -> List[interfaces.configuration.RequirementInterface]:
+        return [
+            requirements.ModuleRequirement(name="kernel", description="Linux kernel", architectures=["Intel32", "Intel64"]),
+            requirements.VersionRequirement(name="iomem_plugin", component=_iomem_plugin(), version=(1, 0, 0)),
+            requirements.BooleanRequirement(
+                name="top_level_only",
+                description="Only top-level 'System RAM' (LiME v1.11.0 and older)",
+                default=False,
+                optional=True,
+            ),
+        ]
+
+    def run(self):
+        try:
+            return self._run()
+        except CoverageError as e:
+            return _error_grid(str(e))
+
+    def _run(self):
+        kernel = self.context.modules[self.config["kernel"]]
+        if not kernel.has_symbol("iomem_resource"):
+            raise CoverageError("the symbol table has no iomem_resource")
+        root = kernel.get_absolute_symbol_address("iomem_resource")
+        raw = []
+        warnings: List[str] = []
+        handler = _CollectWarnings(warnings)
+        iomem_logger = logging.getLogger(_iomem_plugin().__module__)
+        iomem_logger.addHandler(handler)
+        try:
+            for depth, (name, start, end) in _iomem_plugin().parse_resource(
+                self.context, self.config["kernel"], root, seen=set(), depth=0
+            ):
+                raw.append(iomem.Entry(depth, int(start), int(end), str(name)))
+        finally:
+            iomem_logger.removeHandler(handler)
+        entries = iomem._drop_root(raw)
+        container = describe_container(self.context, kernel.layer_name)
+        missing = self._locate(kernel.layer_name, warnings, container)
+        try:
+            ram = iomem.select_ram(entries, bool(self.config.get("top_level_only")))
+            plan = [intervals.PlanRange(e.start, e.end, e.name) for e in ram]
+        except iomem.IomemError:
+            plan = None  # nothing usable: fall back to the declared ranges and report the evidence
+        report, avml_gap = _compare(container, plan)
+        if missing and report.verdict != intervals.INCOMPLETE:
+            report.verdict = intervals.INCOMPLETE
+        source = f"kernel resource tree ({len(entries)} resources read"
+        source += f", {len(warnings)} unreadable)" if warnings else ")"
+        if plan is None:
+            source += "; no System RAM could be read, so the plan is unknown - give --iomem from the acquisition"
+        if missing:
+            source += (
+                f"; {len(missing)} resource entries the kernel was using are not in this image,"
+                " which by itself shows the image is missing RAM"
             )
-        else:
-            detail += ", expected=unknown, coverage=unknown"
-        if truncated is not None:
-            detail += ", truncated_header=1"
-        yield 0, (
-            "image",
-            renderers.NotApplicableValue(),
-            renderers.NotApplicableValue(),
-            file_size,
-            "provided" if has_plan else "unknown",
-            detail,
-        )
-        for start, end, status, expectation in rows:
-            yield 0, (
-                status,
-                format_hints.Hex(start),
-                format_hints.Hex(end),
-                end - start,
-                expectation,
-                "",
+        rows = list(_rows_for(report, container, source, avml_gap))
+        for virt, phys, why in missing:
+            rows.append(
+                (0, ("kernel", "missing-kernel-data", _hex(phys), _na(), 0, _na(), "-", _na(),
+                     f"struct resource at virtual 0x{virt:x}: {why}"))
             )
-        if truncated is not None:
-            known = "start and end" if truncated.end is not None else (
-                "start" if truncated.start is not None else "neither start nor end"
-            )
-            yield 0, (
-                "truncated-header",
-                renderers.NotApplicableValue()
-                if truncated.start is None
-                else format_hints.Hex(truncated.start),
-                renderers.NotApplicableValue()
-                if truncated.end is None
-                else format_hints.Hex(truncated.end),
-                renderers.NotApplicableValue(),
-                "unknown",
-                f"file ends {truncated.present} of {HEADER.size} bytes into the header "
-                f"at file offset {truncated.file_offset:#x}; {known} recovered",
-            )
+        return renderers.TreeGrid(_COLUMNS, iter(rows))
+
+    def _locate(self, layer_name: str, warnings: Sequence[str], container: Container):
+        """For each resource the kernel could not read, say where it lives and why the image lacks it."""
+        import re
+
+        layer = self.context.layers[layer_name]
+        kernel = self.context.modules[self.config["kernel"]]
+        page_offset = None
+        try:  # x86-64 direct map: virtual = page_offset_base + physical (randomised per boot by KASLR)
+            if kernel.has_symbol("page_offset_base"):
+                page_offset = int(kernel.object_from_symbol("page_offset_base"))
+        except exceptions.InvalidAddressException:
+            page_offset = None
+        if page_offset is not None:
+            page_offset &= layer.address_mask  # Volatility reports canonical addresses without the sign bits
+        backed = intervals.split_by_eof(container.segments, container.file_size)
+        out = []
+        seen = set()
+        for message in warnings:
+            m = re.search(r"resource object at (0x[0-9a-fA-F]+)", message)
+            if not m or int(m.group(1), 16) in seen:
+                continue
+            virt = int(m.group(1), 16)
+            seen.add(virt)
+            how = ""
+            try:
+                phys, _layer = layer.translate(virt)
+            except exceptions.InvalidAddressException:
+                if page_offset is None or virt < page_offset:
+                    out.append((virt, None, "its page-table entry is itself missing from the image"))
+                    continue
+                phys, how = virt - page_offset, " (direct map; the page tables for it are missing too)"
+            state = next((st for s, e, _o, st in backed if s <= phys < e), intervals.NOT_DECLARED)
+            if state == intervals.FILE_BACKED:
+                continue
+            out.append((virt, phys, f"physical 0x{phys:x}{how} is {state} in this image"))
+        return out
+
+
+def _iomem_plugin():
+    from volatility3.plugins.linux import iomem as linux_iomem
+
+    return linux_iomem.IOMem
+
+
+class _CollectWarnings(logging.Handler):
+    def __init__(self, sink: list):
+        super().__init__(logging.WARNING)
+        self.sink = sink
+
+    def emit(self, record):
+        self.sink.append(record.getMessage())
